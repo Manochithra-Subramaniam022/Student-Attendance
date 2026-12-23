@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { AppSettings, NavTab, ThemeMode } from '../types/models';
+import type { AppSettings, NavTab } from '../types/models';
 
 const SETTINGS_STORAGE_KEY = 'my-academics-settings';
 
@@ -48,11 +48,7 @@ function loadStoredSettings(): AppSettings {
       parsed.attendanceTarget <= 100
         ? parsed.attendanceTarget
         : 75;
-    const theme: ThemeMode =
-      parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system'
-        ? parsed.theme
-        : 'light';
-    return { attendanceTarget: target, theme };
+    return { attendanceTarget: target, theme: 'light' };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -69,29 +65,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
 
-  // Persist & apply theme
+  // Persist settings and enforce light-only theme
   useEffect(() => {
     try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ ...settings, theme: 'light' }));
     } catch {
       // ignore storage quota errors
     }
-
-    const root = document.documentElement;
-    const applyTheme = () => {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const shouldBeDark =
-        settings.theme === 'dark' || (settings.theme === 'system' && prefersDark);
-      root.classList.toggle('dark', shouldBeDark);
-    };
-
-    applyTheme();
-
-    if (settings.theme === 'system') {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      mq.addEventListener('change', applyTheme);
-      return () => mq.removeEventListener('change', applyTheme);
-    }
+    document.documentElement.classList.remove('dark');
   }, [settings]);
 
   // Online/Offline listener

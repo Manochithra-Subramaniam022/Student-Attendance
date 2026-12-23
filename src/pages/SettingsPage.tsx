@@ -3,9 +3,6 @@ import {
   Download,
   Upload,
   Trash2,
-  Sun,
-  Moon,
-  Monitor,
   Smartphone,
   ShieldCheck,
   FileSpreadsheet,
@@ -161,18 +158,18 @@ export const SettingsPage: React.FC = () => {
         <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
           Settings &amp; Backup
         </h1>
-        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Configure attendance targets, appearance, offline backups, and local storage.
+        <p className="mt-0.5 text-xs text-zinc-500">
+          Configure attendance targets, offline backups, and local storage.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Attendance Target */}
-        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="rounded-xl border border-zinc-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-zinc-900">
             Attendance Target
           </h2>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-0.5 text-xs text-zinc-500">
             Used across all analytics to calculate classes needed and safe absences.
           </p>
           <form onSubmit={handleSaveTarget} className="mt-4 flex items-center gap-2">
@@ -183,7 +180,7 @@ export const SettingsPage: React.FC = () => {
               step="0.5"
               value={targetInput}
               onChange={(e) => setTargetInput(e.target.value)}
-              className="w-28 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-violet-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              className="w-28 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-violet-500 focus:outline-none"
             />
             <span className="text-sm text-zinc-500">%</span>
             <button
@@ -193,41 +190,6 @@ export const SettingsPage: React.FC = () => {
               Save Target
             </button>
           </form>
-        </div>
-
-        {/* Appearance */}
-        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Appearance</h2>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Choose light, dark, or match your system preference.
-          </p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {(
-              [
-                { id: 'light', label: 'Light', icon: Sun },
-                { id: 'dark', label: 'Dark', icon: Moon },
-                { id: 'system', label: 'System', icon: Monitor },
-              ] as const
-            ).map((opt) => {
-              const Icon = opt.icon;
-              const active = settings.theme === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateSettings({ theme: opt.id })}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition-colors ${
-                    active
-                      ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
-                      : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Backup & Restore */}

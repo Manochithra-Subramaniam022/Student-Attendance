@@ -388,8 +388,8 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
         </div>
       </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="grid grid-cols-4 gap-1 rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
+      {/* Sub-navigation Segmented Control */}
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100/80 p-1 dark:border-zinc-800 dark:bg-zinc-800/60">
         {(
           [
             { id: 'attendance', label: 'Attendance' },
@@ -402,10 +402,10 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`rounded-lg py-2 text-[11px] font-medium transition-colors sm:text-xs ${
+            className={`rounded-lg py-2 text-[11px] font-medium transition-all sm:text-xs ${
               tab === item.id
-                ? 'bg-violet-600 text-white'
-                : 'text-zinc-600 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                ? 'bg-white text-violet-700 shadow-xs dark:bg-zinc-900 dark:text-violet-300'
+                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
             }`}
           >
             {item.label}

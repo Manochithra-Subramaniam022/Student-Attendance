@@ -8,8 +8,6 @@ import {
   Layers,
   Settings,
   GraduationCap,
-  Sun,
-  Moon,
   WifiOff,
   Menu,
   X,
@@ -47,15 +45,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     activeSemesterId,
     setActiveSemesterId,
     settings,
-    updateSettings,
     isOnline,
   } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const toggleTheme = () => {
-    const next = settings.theme === 'dark' ? 'light' : 'dark';
-    updateSettings({ theme: next });
-  };
 
   const handleNavClick = (tab: NavTab) => {
     navigateTo(tab, null);
@@ -122,10 +114,10 @@ export const AppShell: React.FC<AppShellProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-all ${
                   isActive
-                    ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
-                    : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+                    ? 'bg-violet-50/90 text-violet-700 ring-1 ring-violet-200/70 dark:bg-violet-950/60 dark:text-violet-300 dark:ring-violet-800/50'
+                    : 'text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100'
                 }`}
               >
                 <Icon
@@ -139,35 +131,20 @@ export const AppShell: React.FC<AppShellProps> = ({
           })}
         </nav>
 
-        {/* Footer Status & Theme */}
-        <div className="border-t border-zinc-200 p-3 dark:border-zinc-800">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-              {!isOnline ? (
-                <>
-                  <WifiOff className="h-3.5 w-3.5 text-amber-500" />
-                  <span>Offline mode</span>
-                </>
-              ) : (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span>Local &amp; synced</span>
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-              aria-label="Toggle theme"
-              title="Toggle light/dark theme"
-            >
-              {settings.theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5" />
-              ) : (
-                <Moon className="h-3.5 w-3.5" />
-              )}
-            </button>
+        {/* Footer Status */}
+        <div className="border-t border-zinc-200 p-3">
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+            {!isOnline ? (
+              <>
+                <WifiOff className="h-3.5 w-3.5 text-amber-500" />
+                <span>Offline mode</span>
+              </>
+            ) : (
+              <>
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span>Local &amp; synced</span>
+              </>
+            )}
           </div>
         </div>
       </aside>
@@ -206,20 +183,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           )}
           <button
             type="button"
-            onClick={toggleTheme}
-            className="rounded-lg p-2 text-zinc-500 active:bg-zinc-100 dark:text-zinc-400 dark:active:bg-zinc-800"
-            aria-label="Toggle theme"
-          >
-            {settings.theme === 'dark' ? (
-              <Sun className="h-4 w-4" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-          </button>
-          <button
-            type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="rounded-lg p-2 text-zinc-600 active:bg-zinc-100 dark:text-zinc-300 dark:active:bg-zinc-800"
+            className="rounded-lg p-2 text-zinc-600 active:bg-zinc-100"
             aria-label="Open menu"
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -270,19 +235,32 @@ export const AppShell: React.FC<AppShellProps> = ({
       <main className="pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8 md:pl-64">
         <div className="mx-auto max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
           {activeSemester && activeTab !== 'semesters' && activeTab !== 'settings' && (
-            <div className="mb-4 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span>
-                Semester:{' '}
-                <strong className="font-medium text-zinc-800 dark:text-zinc-200">
-                  {activeSemester.name}
-                </strong>
+            <div className="mb-5 flex items-center justify-between rounded-xl border border-zinc-200/80 bg-white px-3.5 py-2 text-xs text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    activeSemester.isArchived
+                      ? 'bg-zinc-400'
+                      : activeSemester.isCurrent
+                        ? 'bg-violet-600'
+                        : 'bg-emerald-500'
+                  }`}
+                />
+                <span>
+                  Semester:{' '}
+                  <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
+                    {activeSemester.name}
+                  </strong>
+                </span>
                 {activeSemester.isArchived && (
-                  <span className="ml-2 rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                  <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                     Archived
                   </span>
                 )}
+              </div>
+              <span className="hidden rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline dark:bg-violet-950/50 dark:text-violet-300">
+                Target {settings.attendanceTarget}%
               </span>
-              <span className="hidden sm:inline">Target: {settings.attendanceTarget}%</span>
             </div>
           )}
           {children}

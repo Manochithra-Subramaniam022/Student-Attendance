@@ -32,7 +32,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
   { id: 'settings', label: 'Settings & Backup', icon: Settings },
 ];
 
-const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'attendance', 'subjects', 'marks'];
+const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'attendance', 'subjects'];
 
 export const AppShell: React.FC<AppShellProps> = ({
   semesters,
@@ -235,8 +235,8 @@ export const AppShell: React.FC<AppShellProps> = ({
       <main className="pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8 md:pl-64">
         <div className="mx-auto max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
           {activeSemester && activeTab !== 'semesters' && activeTab !== 'settings' && (
-            <div className="mb-5 flex items-center justify-between rounded-xl border border-zinc-200/80 bg-white px-3.5 py-2 text-xs text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-              <div className="flex items-center gap-2">
+            <div className="mb-5 flex items-center justify-between">
+              <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white px-3 py-1 text-xs text-zinc-600 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
                 <span
                   className={`h-2 w-2 rounded-full ${
                     activeSemester.isArchived
@@ -246,19 +246,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                         : 'bg-emerald-500'
                   }`}
                 />
-                <span>
-                  Semester:{' '}
-                  <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
-                    {activeSemester.name}
-                  </strong>
-                </span>
+                <span className="font-medium text-zinc-800">{activeSemester.name}</span>
                 {activeSemester.isArchived && (
-                  <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                    Archived
-                  </span>
+                  <span className="text-[10px] text-zinc-400">· Archived</span>
                 )}
               </div>
-              <span className="hidden rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline dark:bg-violet-950/50 dark:text-violet-300">
+              <span className="hidden text-[11px] font-medium text-zinc-400 sm:inline">
                 Target {settings.attendanceTarget}%
               </span>
             </div>
@@ -282,27 +275,15 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={() => handleNavClick(item.id)}
               className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition-colors ${
                 isActive
-                  ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
-                  : 'text-zinc-500 active:bg-zinc-100 dark:text-zinc-400 dark:active:bg-zinc-800'
+                  ? 'bg-violet-50 text-violet-700'
+                  : 'text-zinc-500 active:bg-zinc-100'
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span>{item.label === 'External Marks' ? 'Marks' : item.label}</span>
+              <span>{item.label}</span>
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition-colors ${
-            !MOBILE_PRIMARY_TABS.includes(activeTab)
-              ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
-              : 'text-zinc-500 active:bg-zinc-100 dark:text-zinc-400 dark:active:bg-zinc-800'
-          }`}
-        >
-          <Layers className="h-4 w-4" />
-          <span>More</span>
-        </button>
       </nav>
     </div>
   );

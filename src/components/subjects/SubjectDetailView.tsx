@@ -417,7 +417,7 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
       {tab === 'attendance' && (
         <div className="space-y-4">
           {/* Summary Card */}
-          <div className="rounded-xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-[0_2px_8px_rgba(0,0,0,0.03)] sm:p-5">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 <CalendarCheck className="h-4 w-4 text-violet-600" />

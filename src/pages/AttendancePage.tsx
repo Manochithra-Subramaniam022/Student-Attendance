@@ -239,23 +239,23 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
         </div>
 
         {/* Mode Switcher */}
-        <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="grid w-full grid-cols-2 rounded-lg border border-zinc-200 bg-white p-1 sm:inline-flex sm:w-auto dark:border-zinc-800 dark:bg-zinc-900">
           <button
             type="button"
             onClick={() => setMode('individual')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors sm:py-1.5 ${
               mode === 'individual'
                 ? 'bg-violet-600 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
             }`}
           >
             <CalendarCheck className="h-3.5 w-3.5" />
-            Individual Tracking
+            Individual
           </button>
           <button
             type="button"
             onClick={() => setMode('manual')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors sm:py-1.5 ${
               mode === 'manual'
                 ? 'bg-violet-600 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -347,11 +347,11 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                 <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   Status
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setStatus('present')}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-3 text-xs font-medium transition-colors sm:py-2 ${
                       status === 'present'
                         ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
                         : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
@@ -363,7 +363,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                   <button
                     type="button"
                     onClick={() => setStatus('absent')}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-3 text-xs font-medium transition-colors sm:py-2 ${
                       status === 'absent'
                         ? 'border-red-500 bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300'
                         : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'

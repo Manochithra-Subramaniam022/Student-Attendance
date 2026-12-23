@@ -287,22 +287,22 @@ export const MarksPage: React.FC<MarksPageProps> = ({
       ) : (
         <>
           {/* Summary Cards */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Total Assessments</p>
-              <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="text-[11px] text-zinc-500 sm:text-xs dark:text-zinc-400">Assessments</p>
+              <p className="mt-1 text-lg font-bold text-zinc-900 sm:text-2xl dark:text-zinc-100">
                 {stats.count}
               </p>
             </div>
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Highest Score</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+            <div className="rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="text-[11px] text-zinc-500 sm:text-xs dark:text-zinc-400">Highest</p>
+              <p className="mt-1 text-lg font-bold text-emerald-600 sm:text-2xl dark:text-emerald-400">
                 {stats.highestPct.toFixed(1)}%
               </p>
             </div>
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Average Score</p>
-              <p className="mt-1 text-2xl font-bold text-violet-600 dark:text-violet-400">
+            <div className="rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="text-[11px] text-zinc-500 sm:text-xs dark:text-zinc-400">Average</p>
+              <p className="mt-1 text-lg font-bold text-violet-600 sm:text-2xl dark:text-violet-400">
                 {stats.averagePct.toFixed(1)}%
               </p>
             </div>

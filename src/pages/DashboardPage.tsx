@@ -149,8 +149,65 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       </div>
 
-      {/* 6 Stat Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Stat Cards: Compact mobile-first layout, 6-column on desktop */}
+      <div className="space-y-2.5 sm:hidden">
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Overall Attendance
+            </p>
+            <p className="mt-1 text-2xl font-bold text-violet-600 dark:text-violet-400">
+              {dashboardSummary.totalConducted > 0
+                ? `${dashboardSummary.overallPercentage.toFixed(1)}%`
+                : '—'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              <AlertTriangle className="h-3 w-3 text-amber-500" />
+              Below {settings.attendanceTarget}%
+            </p>
+            <p
+              className={`mt-1 text-2xl font-bold ${
+                dashboardSummary.subjectsBelowTarget > 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-zinc-900 dark:text-zinc-100'
+              }`}
+            >
+              {dashboardSummary.subjectsBelowTarget}
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          <div className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-center dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Conducted</p>
+            <p className="mt-0.5 text-sm font-bold text-zinc-900 dark:text-zinc-100">
+              {dashboardSummary.totalConducted}
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-center dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Attended</p>
+            <p className="mt-0.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
+              {dashboardSummary.totalAttended}
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-center dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Absent</p>
+            <p className="mt-0.5 text-sm font-bold text-zinc-900 dark:text-zinc-100">
+              {dashboardSummary.totalAbsent}
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-center dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Subjects</p>
+            <p className="mt-0.5 text-sm font-bold text-zinc-900 dark:text-zinc-100">
+              {dashboardSummary.totalSubjects}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop 6 Stat Cards */}
+      <div className="hidden gap-3 sm:grid sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Overall</p>
           <p className="mt-1 text-2xl font-bold text-violet-600 dark:text-violet-400">
@@ -286,12 +343,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {subjectsWithStats.map(({ subject, stats }) => (
                   <div
                     key={subject.id}
                     onClick={() => navigateTo('subjects', subject.id!)}
-                    className="cursor-pointer rounded-lg p-2 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                    className="cursor-pointer rounded-xl border border-zinc-100 p-3 transition-colors hover:bg-zinc-50 active:bg-zinc-100 sm:border-transparent sm:p-2 dark:border-zinc-800/80 dark:hover:bg-zinc-800/60"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">

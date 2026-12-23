@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/database';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { subscribeSqliteChanges } from '../db/sqliteStore';
+import { academicService } from '../services/academicService';
 import type { AttendanceRecord, Faculty, MarkRecord, Semester, Subject } from '../types/models';
 import {
   calculateAttendancePercentage,
@@ -20,11 +20,27 @@ export interface SubjectWithStats {
 export function useAcademicData() {
   const { activeSemesterId, setActiveSemesterId, settings } = useApp();
 
-  const semesters = useLiveQuery(
-    () => db.semesters.orderBy('createdAt').reverse().toArray(),
-    [],
-    [] as Semester[]
-  );
+  const [semesters, setSemesters] = useState<Semester[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [facultyList, setFacultyList] = useState<Faculty[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [marksRecords, setMarksRecords] = useState<MarkRecord[]>([]);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    return subscribeSqliteChanges(() => {
+      setVersion((v) => v + 1);
+    });
+  }, []);
+
+  const loadSemesters = useCallback(async () => {
+    const list = await academicService.listSemesters();
+    setSemesters(list);
+  }, []);
+
+  useEffect(() => {
+    void loadSemesters();
+  }, [loadSemesters, version]);
 
   // Sync activeSemesterId with current semester or first available semester
   useEffect(() => {
@@ -41,50 +57,38 @@ export function useAcademicData() {
     }
   }, [semesters, activeSemesterId, setActiveSemesterId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSemesterData() {
+      if (!activeSemesterId) {
+        setSubjects([]);
+        setFacultyList([]);
+        setAttendanceRecords([]);
+        setMarksRecords([]);
+        return;
+      }
+      const [subs, facs, atts, marks] = await Promise.all([
+        academicService.listSubjectsBySemester(activeSemesterId),
+        academicService.listFacultyBySemester(activeSemesterId),
+        academicService.listAttendanceBySemester(activeSemesterId),
+        academicService.listMarksBySemester(activeSemesterId),
+      ]);
+      if (!cancelled) {
+        setSubjects(subs);
+        setFacultyList(facs);
+        setAttendanceRecords(atts);
+        setMarksRecords(marks);
+      }
+    }
+    void loadSemesterData();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSemesterId, version]);
+
   const activeSemester = useMemo(
     () => semesters.find((s) => s.id === activeSemesterId) ?? null,
     [semesters, activeSemesterId]
-  );
-
-  const subjects = useLiveQuery(
-    async () => {
-      if (!activeSemesterId) return [] as Subject[];
-      return db.subjects.where('semesterId').equals(activeSemesterId).toArray();
-    },
-    [activeSemesterId],
-    [] as Subject[]
-  );
-
-  const facultyList = useLiveQuery(
-    async () => {
-      if (!activeSemesterId) return [] as Faculty[];
-      return db.faculty.where('semesterId').equals(activeSemesterId).toArray();
-    },
-    [activeSemesterId],
-    [] as Faculty[]
-  );
-
-  const subjectIds = useMemo(
-    () => subjects.map((s) => s.id!).filter((id): id is number => typeof id === 'number'),
-    [subjects]
-  );
-
-  const attendanceRecords = useLiveQuery(
-    async () => {
-      if (subjectIds.length === 0) return [] as AttendanceRecord[];
-      return db.attendance.where('subjectId').anyOf(subjectIds).toArray();
-    },
-    [subjectIds.join(',')],
-    [] as AttendanceRecord[]
-  );
-
-  const marksRecords = useLiveQuery(
-    async () => {
-      if (subjectIds.length === 0) return [] as MarkRecord[];
-      return db.marks.where('subjectId').anyOf(subjectIds).toArray();
-    },
-    [subjectIds.join(',')],
-    [] as MarkRecord[]
   );
 
   const subjectsWithStats: SubjectWithStats[] = useMemo(() => {

@@ -173,17 +173,17 @@ export const AppShell: React.FC<AppShellProps> = ({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-zinc-200 bg-white/95 px-4 backdrop-blur-sm md:hidden dark:border-zinc-800 dark:bg-zinc-900/95">
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-white">
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-zinc-200 bg-white/95 px-3.5 backdrop-blur-md md:hidden dark:border-zinc-800 dark:bg-zinc-900/95">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white">
             <GraduationCap className="h-4 w-4" />
           </div>
-          <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             mano's tracker
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {!isOnline && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
               <WifiOff className="h-3 w-3" />
@@ -194,7 +194,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <select
               value={activeSemesterId ?? ''}
               onChange={(e) => setActiveSemesterId(Number(e.target.value))}
-              className="max-w-[130px] truncate rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs font-medium text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              className="max-w-[115px] truncate rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs font-medium text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               aria-label="Select semester"
             >
               {semesters.map((sem) => (
@@ -207,7 +207,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <button
             type="button"
             onClick={toggleTheme}
-            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className="rounded-lg p-2 text-zinc-500 active:bg-zinc-100 dark:text-zinc-400 dark:active:bg-zinc-800"
             aria-label="Toggle theme"
           >
             {settings.theme === 'dark' ? (
@@ -219,7 +219,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="rounded-lg p-2 text-zinc-600 active:bg-zinc-100 dark:text-zinc-300 dark:active:bg-zinc-800"
             aria-label="Open menu"
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -230,14 +230,14 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-30 bg-zinc-950/40 md:hidden"
+          className="fixed inset-0 z-30 bg-zinc-950/40 backdrop-blur-[1px] md:hidden"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="absolute top-14 right-0 left-0 border-b border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+            className="absolute top-14 right-0 left-0 space-y-3 border-b border-zinc-200 bg-white p-3.5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -246,17 +246,21 @@ export const AppShell: React.FC<AppShellProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-medium ${
+                    className={`flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium transition-colors ${
                       isActive
                         ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
-                        : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                        : 'bg-zinc-50 text-zinc-700 active:bg-zinc-100 dark:bg-zinc-800/60 dark:text-zinc-300 dark:active:bg-zinc-800'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
+            </div>
+            <div className="flex items-center justify-between border-t border-zinc-100 pt-2.5 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+              <span>Target: {settings.attendanceTarget}%</span>
+              <span>{isOnline ? 'Online · SQLite Local' : 'Offline · SQLite Local'}</span>
             </div>
           </div>
         </div>

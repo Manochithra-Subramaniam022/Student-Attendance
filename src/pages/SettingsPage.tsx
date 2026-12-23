@@ -18,7 +18,6 @@ import {
   validateBackupPayload,
   type BackupValidationResult,
 } from '../utils/exportUtils';
-import { db } from '../db/database';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 
 export const SettingsPage: React.FC = () => {
@@ -94,11 +93,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleExportAllAttendanceCsv = async () => {
-    const [subjects, attendance, semesters] = await Promise.all([
-      db.subjects.toArray(),
-      db.attendance.toArray(),
-      db.semesters.toArray(),
-    ]);
+    const { subjects, attendance, semesters } = await academicService.getAllForCsv();
     const subMap = new Map(subjects.map((s) => [s.id, s]));
     const semMap = new Map(semesters.map((s) => [s.id, s]));
 
@@ -119,11 +114,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleExportAllMarksCsv = async () => {
-    const [subjects, marks, semesters] = await Promise.all([
-      db.subjects.toArray(),
-      db.marks.toArray(),
-      db.semesters.toArray(),
-    ]);
+    const { subjects, marks, semesters } = await academicService.getAllForCsv();
     const subMap = new Map(subjects.map((s) => [s.id, s]));
     const semMap = new Map(semesters.map((s) => [s.id, s]));
 
@@ -315,7 +306,7 @@ export const SettingsPage: React.FC = () => {
               <span>Storage Engine</span>
               <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                IndexedDB (On-Device)
+                SQLite (WASM · On-Device)
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -324,15 +315,25 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          {canInstallPwa && (
+          {canInstallPwa ? (
             <button
               type="button"
               onClick={promptInstallPwa}
-              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700"
+              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-violet-700"
             >
               <Smartphone className="h-3.5 w-3.5" />
               Install mano's tracker App
             </button>
+          ) : (
+            <div className="mt-4 rounded-lg border border-zinc-100 bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-300">
+              <p className="font-semibold text-zinc-800 dark:text-zinc-200">Install on Phone</p>
+              <p className="mt-1">
+                <strong>Android:</strong> Tap ⋮ menu → <em>Install app</em>.
+              </p>
+              <p>
+                <strong>iPhone:</strong> Open in Safari → Share (□↑) → <em>Add to Home Screen</em>.
+              </p>
+            </div>
           )}
         </div>
       </div>
@@ -388,7 +389,7 @@ export const SettingsPage: React.FC = () => {
         onClose={() => setClearConfirmOpen(false)}
         onConfirm={confirmClearAll}
         title="Clear all academic data?"
-        description="This will permanently delete every semester, subject, attendance log, external mark, and faculty record stored in IndexedDB. This cannot be undone."
+        description="This will permanently delete every semester, subject, attendance log, external mark, and faculty record stored in SQLite. This cannot be undone."
         confirmLabel="Erase Everything"
         loading={clearing}
       />

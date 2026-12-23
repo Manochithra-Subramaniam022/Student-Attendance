@@ -1,4 +1,9 @@
-import { db } from '../db/database';
+import {
+  executeSql,
+  queryAll,
+  queryOne,
+  runSqliteTransaction,
+} from '../db/sqliteStore';
 import type {
   AppSettings,
   AttendanceRecord,
@@ -11,37 +16,104 @@ import type {
 } from '../types/models';
 import { sanitizeCount } from '../utils/attendanceCalculations';
 
+interface RawSemesterRow {
+  [key: string]: unknown;
+  id: number;
+  name: string;
+  startDate: string;
+  endDate: string;
+  isCurrent: number;
+  isArchived: number;
+  createdAt: string;
+}
+
+function mapSemester(row: RawSemesterRow): Semester {
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    startDate: String(row.startDate ?? ''),
+    endDate: String(row.endDate ?? ''),
+    isCurrent: Boolean(row.isCurrent),
+    isArchived: Boolean(row.isArchived),
+    createdAt: String(row.createdAt),
+  };
+}
+
 export const academicService = {
   // ---------------- SEMESTERS ----------------
+  async listSemesters(): Promise<Semester[]> {
+    const rows = await queryAll<RawSemesterRow>(
+      'SELECT * FROM semesters ORDER BY createdAt DESC'
+    );
+    return rows.map(mapSemester);
+  },
+
   async createSemester(input: Omit<Semester, 'id' | 'createdAt'>): Promise<number> {
-    return db.transaction('rw', db.semesters, async () => {
+    const createdAt = new Date().toISOString();
+    return runSqliteTransaction((db) => {
       if (input.isCurrent) {
-        await db.semesters.toCollection().modify({ isCurrent: false });
+        db.run('UPDATE semesters SET isCurrent = 0');
       }
-      return db.semesters.add({
-        ...input,
-        name: input.name.trim(),
-        createdAt: new Date().toISOString(),
-      });
+      db.run(
+        `INSERT INTO semesters (name, startDate, endDate, isCurrent, isArchived, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          input.name.trim(),
+          input.startDate,
+          input.endDate,
+          input.isCurrent ? 1 : 0,
+          input.isArchived ? 1 : 0,
+          createdAt,
+        ]
+      );
+      const res = db.exec('SELECT last_insert_rowid() AS id');
+      return Number(res[0]?.values[0]?.[0] ?? 0);
     });
   },
 
-  async updateSemester(id: number, updates: Partial<Omit<Semester, 'id' | 'createdAt'>>): Promise<void> {
-    await db.transaction('rw', db.semesters, async () => {
+  async updateSemester(
+    id: number,
+    updates: Partial<Omit<Semester, 'id' | 'createdAt'>>
+  ): Promise<void> {
+    await runSqliteTransaction((db) => {
       if (updates.isCurrent) {
-        await db.semesters.toCollection().modify({ isCurrent: false });
+        db.run('UPDATE semesters SET isCurrent = 0');
       }
-      await db.semesters.update(id, {
-        ...updates,
-        ...(updates.name !== undefined ? { name: updates.name.trim() } : {}),
-      });
+      const fields: string[] = [];
+      const values: (string | number)[] = [];
+
+      if (updates.name !== undefined) {
+        fields.push('name = ?');
+        values.push(updates.name.trim());
+      }
+      if (updates.startDate !== undefined) {
+        fields.push('startDate = ?');
+        values.push(updates.startDate);
+      }
+      if (updates.endDate !== undefined) {
+        fields.push('endDate = ?');
+        values.push(updates.endDate);
+      }
+      if (updates.isCurrent !== undefined) {
+        fields.push('isCurrent = ?');
+        values.push(updates.isCurrent ? 1 : 0);
+      }
+      if (updates.isArchived !== undefined) {
+        fields.push('isArchived = ?');
+        values.push(updates.isArchived ? 1 : 0);
+      }
+
+      if (fields.length > 0) {
+        values.push(id);
+        db.run(`UPDATE semesters SET ${fields.join(', ')} WHERE id = ?`, values);
+      }
     });
   },
 
   async setCurrentSemester(id: number): Promise<void> {
-    await db.transaction('rw', db.semesters, async () => {
-      await db.semesters.toCollection().modify({ isCurrent: false });
-      await db.semesters.update(id, { isCurrent: true, isArchived: false });
+    await runSqliteTransaction((db) => {
+      db.run('UPDATE semesters SET isCurrent = 0');
+      db.run('UPDATE semesters SET isCurrent = 1, isArchived = 0 WHERE id = ?', [id]);
     });
   },
 
@@ -51,115 +123,197 @@ export const academicService = {
     attendance: number;
     marks: number;
   }> {
-    const subjects = await db.subjects.where('semesterId').equals(semesterId).toArray();
-    const subjectIds = subjects.map((s) => s.id!).filter(Boolean);
-    const facultyCount = await db.faculty.where('semesterId').equals(semesterId).count();
-
-    let attendanceCount = 0;
-    let marksCount = 0;
-    if (subjectIds.length > 0) {
-      attendanceCount = await db.attendance.where('subjectId').anyOf(subjectIds).count();
-      marksCount = await db.marks.where('subjectId').anyOf(subjectIds).count();
-    }
+    const subCountRow = await queryOne<{ cnt: number }>(
+      'SELECT COUNT(*) AS cnt FROM subjects WHERE semesterId = ?',
+      [semesterId]
+    );
+    const facCountRow = await queryOne<{ cnt: number }>(
+      'SELECT COUNT(*) AS cnt FROM faculty WHERE semesterId = ?',
+      [semesterId]
+    );
+    const attCountRow = await queryOne<{ cnt: number }>(
+      `SELECT COUNT(*) AS cnt FROM attendance
+       WHERE subjectId IN (SELECT id FROM subjects WHERE semesterId = ?)`,
+      [semesterId]
+    );
+    const marksCountRow = await queryOne<{ cnt: number }>(
+      `SELECT COUNT(*) AS cnt FROM marks
+       WHERE subjectId IN (SELECT id FROM subjects WHERE semesterId = ?)`,
+      [semesterId]
+    );
 
     return {
-      subjects: subjects.length,
-      faculty: facultyCount,
-      attendance: attendanceCount,
-      marks: marksCount,
+      subjects: Number(subCountRow?.cnt ?? 0),
+      faculty: Number(facCountRow?.cnt ?? 0),
+      attendance: Number(attCountRow?.cnt ?? 0),
+      marks: Number(marksCountRow?.cnt ?? 0),
     };
   },
 
   async deleteSemester(semesterId: number): Promise<void> {
-    await db.transaction('rw', [db.semesters, db.subjects, db.faculty, db.attendance, db.marks], async () => {
-      const subjects = await db.subjects.where('semesterId').equals(semesterId).toArray();
-      const subjectIds = subjects.map((s) => s.id!).filter(Boolean);
+    await runSqliteTransaction((db) => {
+      const currentCheck = db.exec('SELECT isCurrent FROM semesters WHERE id = ?', [semesterId]);
+      const wasCurrent = Number(currentCheck[0]?.values[0]?.[0] ?? 0) === 1;
 
-      if (subjectIds.length > 0) {
-        await db.attendance.where('subjectId').anyOf(subjectIds).delete();
-        await db.marks.where('subjectId').anyOf(subjectIds).delete();
-      }
-      await db.subjects.where('semesterId').equals(semesterId).delete();
-      await db.faculty.where('semesterId').equals(semesterId).delete();
+      db.run('DELETE FROM semesters WHERE id = ?', [semesterId]);
 
-      const deletedSem = await db.semesters.get(semesterId);
-      await db.semesters.delete(semesterId);
-
-      // If we deleted the current semester, promote another non-archived semester if available
-      if (deletedSem?.isCurrent) {
-        const remaining = await db.semesters.filter((s) => !s.isArchived).first();
-        if (remaining?.id) {
-          await db.semesters.update(remaining.id, { isCurrent: true });
+      if (wasCurrent) {
+        const nextRow = db.exec(
+          'SELECT id FROM semesters WHERE isArchived = 0 ORDER BY createdAt DESC LIMIT 1'
+        );
+        const nextId = nextRow[0]?.values[0]?.[0];
+        if (nextId !== undefined) {
+          db.run('UPDATE semesters SET isCurrent = 1 WHERE id = ?', [Number(nextId)]);
         }
       }
     });
   },
 
   // ---------------- SUBJECTS ----------------
-  async createSubject(input: Omit<Subject, 'id' | 'createdAt'>): Promise<number> {
-    return db.subjects.add({
-      ...input,
-      name: input.name.trim(),
-      code: input.code.trim().toUpperCase(),
-      description: input.description.trim(),
-      manualAttended: sanitizeCount(input.manualAttended),
-      manualAbsent: sanitizeCount(input.manualAbsent),
-      createdAt: new Date().toISOString(),
-    });
+  async listSubjectsBySemester(semesterId: number): Promise<Subject[]> {
+    return queryAll<Subject & Record<string, unknown>>(
+      'SELECT * FROM subjects WHERE semesterId = ? ORDER BY createdAt ASC',
+      [semesterId]
+    );
   },
 
-  async updateSubject(id: number, updates: Partial<Omit<Subject, 'id' | 'createdAt'>>): Promise<void> {
-    const clean: Partial<Subject> = { ...updates };
-    if (clean.name !== undefined) clean.name = clean.name.trim();
-    if (clean.code !== undefined) clean.code = clean.code.trim().toUpperCase();
-    if (clean.description !== undefined) clean.description = clean.description.trim();
-    if (clean.manualAttended !== undefined) clean.manualAttended = sanitizeCount(clean.manualAttended);
-    if (clean.manualAbsent !== undefined) clean.manualAbsent = sanitizeCount(clean.manualAbsent);
-    await db.subjects.update(id, clean);
+  async createSubject(input: Omit<Subject, 'id' | 'createdAt'>): Promise<number> {
+    const { lastInsertRowId } = await executeSql(
+      `INSERT INTO subjects (semesterId, name, code, facultyId, description, manualAttended, manualAbsent, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.semesterId,
+        input.name.trim(),
+        input.code.trim().toUpperCase(),
+        input.facultyId ?? null,
+        input.description.trim(),
+        sanitizeCount(input.manualAttended),
+        sanitizeCount(input.manualAbsent),
+        new Date().toISOString(),
+      ]
+    );
+    return lastInsertRowId;
+  },
+
+  async updateSubject(
+    id: number,
+    updates: Partial<Omit<Subject, 'id' | 'createdAt'>>
+  ): Promise<void> {
+    const fields: string[] = [];
+    const values: (string | number | null)[] = [];
+
+    if (updates.name !== undefined) {
+      fields.push('name = ?');
+      values.push(updates.name.trim());
+    }
+    if (updates.code !== undefined) {
+      fields.push('code = ?');
+      values.push(updates.code.trim().toUpperCase());
+    }
+    if (updates.facultyId !== undefined) {
+      fields.push('facultyId = ?');
+      values.push(updates.facultyId ?? null);
+    }
+    if (updates.description !== undefined) {
+      fields.push('description = ?');
+      values.push(updates.description.trim());
+    }
+    if (updates.manualAttended !== undefined) {
+      fields.push('manualAttended = ?');
+      values.push(sanitizeCount(updates.manualAttended));
+    }
+    if (updates.manualAbsent !== undefined) {
+      fields.push('manualAbsent = ?');
+      values.push(sanitizeCount(updates.manualAbsent));
+    }
+
+    if (fields.length > 0) {
+      values.push(id);
+      await executeSql(`UPDATE subjects SET ${fields.join(', ')} WHERE id = ?`, values);
+    }
   },
 
   async deleteSubject(subjectId: number): Promise<void> {
-    await db.transaction('rw', [db.subjects, db.attendance, db.marks], async () => {
-      await db.attendance.where('subjectId').equals(subjectId).delete();
-      await db.marks.where('subjectId').equals(subjectId).delete();
-      await db.subjects.delete(subjectId);
-    });
+    await executeSql('DELETE FROM subjects WHERE id = ?', [subjectId]);
   },
 
   // ---------------- FACULTY ----------------
-  async createFaculty(input: Omit<Faculty, 'id' | 'createdAt'>): Promise<number> {
-    return db.faculty.add({
-      ...input,
-      name: input.name.trim(),
-      designation: input.designation.trim(),
-      email: input.email.trim(),
-      notes: input.notes.trim(),
-      createdAt: new Date().toISOString(),
-    });
+  async listFacultyBySemester(semesterId: number): Promise<Faculty[]> {
+    return queryAll<Faculty & Record<string, unknown>>(
+      'SELECT * FROM faculty WHERE semesterId = ? ORDER BY name ASC',
+      [semesterId]
+    );
   },
 
-  async updateFaculty(id: number, updates: Partial<Omit<Faculty, 'id' | 'createdAt'>>): Promise<void> {
-    const clean: Partial<Faculty> = { ...updates };
-    if (clean.name !== undefined) clean.name = clean.name.trim();
-    if (clean.designation !== undefined) clean.designation = clean.designation.trim();
-    if (clean.email !== undefined) clean.email = clean.email.trim();
-    if (clean.notes !== undefined) clean.notes = clean.notes.trim();
-    await db.faculty.update(id, clean);
+  async createFaculty(input: Omit<Faculty, 'id' | 'createdAt'>): Promise<number> {
+    const { lastInsertRowId } = await executeSql(
+      `INSERT INTO faculty (semesterId, name, designation, email, notes, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        input.semesterId,
+        input.name.trim(),
+        input.designation.trim(),
+        input.email.trim(),
+        input.notes.trim(),
+        new Date().toISOString(),
+      ]
+    );
+    return lastInsertRowId;
+  },
+
+  async updateFaculty(
+    id: number,
+    updates: Partial<Omit<Faculty, 'id' | 'createdAt'>>
+  ): Promise<void> {
+    const fields: string[] = [];
+    const values: (string | number)[] = [];
+
+    if (updates.name !== undefined) {
+      fields.push('name = ?');
+      values.push(updates.name.trim());
+    }
+    if (updates.designation !== undefined) {
+      fields.push('designation = ?');
+      values.push(updates.designation.trim());
+    }
+    if (updates.email !== undefined) {
+      fields.push('email = ?');
+      values.push(updates.email.trim());
+    }
+    if (updates.notes !== undefined) {
+      fields.push('notes = ?');
+      values.push(updates.notes.trim());
+    }
+
+    if (fields.length > 0) {
+      values.push(id);
+      await executeSql(`UPDATE faculty SET ${fields.join(', ')} WHERE id = ?`, values);
+    }
   },
 
   async deleteFaculty(facultyId: number): Promise<void> {
-    await db.transaction('rw', [db.faculty, db.subjects], async () => {
-      await db.subjects.where('facultyId').equals(facultyId).modify({ facultyId: null });
-      await db.faculty.delete(facultyId);
-    });
+    await executeSql('DELETE FROM faculty WHERE id = ?', [facultyId]);
   },
 
   // ---------------- ATTENDANCE ----------------
+  async listAttendanceBySemester(semesterId: number): Promise<AttendanceRecord[]> {
+    return queryAll<AttendanceRecord & Record<string, unknown>>(
+      `SELECT a.* FROM attendance a
+       INNER JOIN subjects s ON a.subjectId = s.id
+       WHERE s.semesterId = ?
+       ORDER BY a.date DESC`,
+      [semesterId]
+    );
+  },
+
   async findAttendanceBySubjectAndDate(
     subjectId: number,
     date: string
   ): Promise<AttendanceRecord | undefined> {
-    return db.attendance.where('[subjectId+date]').equals([subjectId, date]).first();
+    return queryOne<AttendanceRecord & Record<string, unknown>>(
+      'SELECT * FROM attendance WHERE subjectId = ? AND date = ?',
+      [subjectId, date]
+    );
   },
 
   async createAttendance(input: {
@@ -172,20 +326,28 @@ export const academicService = {
     if (existing) {
       throw new Error('DUPLICATE_ATTENDANCE_DATE');
     }
-    return db.attendance.add({
-      subjectId: input.subjectId,
-      date: input.date,
-      status: input.status,
-      note: (input.note ?? '').trim(),
-      createdAt: new Date().toISOString(),
-    });
+    const { lastInsertRowId } = await executeSql(
+      `INSERT INTO attendance (subjectId, date, status, note, createdAt)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        input.subjectId,
+        input.date,
+        input.status,
+        (input.note ?? '').trim(),
+        new Date().toISOString(),
+      ]
+    );
+    return lastInsertRowId;
   },
 
   async updateAttendance(
     id: number,
     updates: Partial<Omit<AttendanceRecord, 'id' | 'createdAt'>>
   ): Promise<void> {
-    const current = await db.attendance.get(id);
+    const current = await queryOne<AttendanceRecord & Record<string, unknown>>(
+      'SELECT * FROM attendance WHERE id = ?',
+      [id]
+    );
     if (!current) throw new Error('Attendance record not found.');
 
     const nextSubjectId = updates.subjectId ?? current.subjectId;
@@ -198,45 +360,134 @@ export const academicService = {
       }
     }
 
-    await db.attendance.update(id, {
-      ...updates,
-      ...(updates.note !== undefined ? { note: updates.note.trim() } : {}),
-    });
+    const fields: string[] = [];
+    const values: (string | number)[] = [];
+
+    if (updates.subjectId !== undefined) {
+      fields.push('subjectId = ?');
+      values.push(updates.subjectId);
+    }
+    if (updates.date !== undefined) {
+      fields.push('date = ?');
+      values.push(updates.date);
+    }
+    if (updates.status !== undefined) {
+      fields.push('status = ?');
+      values.push(updates.status);
+    }
+    if (updates.note !== undefined) {
+      fields.push('note = ?');
+      values.push(updates.note.trim());
+    }
+
+    if (fields.length > 0) {
+      values.push(id);
+      await executeSql(`UPDATE attendance SET ${fields.join(', ')} WHERE id = ?`, values);
+    }
   },
 
   async deleteAttendance(id: number): Promise<void> {
-    await db.attendance.delete(id);
+    await executeSql('DELETE FROM attendance WHERE id = ?', [id]);
   },
 
   // ---------------- EXTERNAL MARKS ----------------
-  async createMark(input: Omit<MarkRecord, 'id' | 'createdAt'>): Promise<number> {
-    return db.marks.add({
-      ...input,
-      examName: input.examName.trim(),
-      remarks: input.remarks.trim(),
-      createdAt: new Date().toISOString(),
-    });
+  async listMarksBySemester(semesterId: number): Promise<MarkRecord[]> {
+    return queryAll<MarkRecord & Record<string, unknown>>(
+      `SELECT m.* FROM marks m
+       INNER JOIN subjects s ON m.subjectId = s.id
+       WHERE s.semesterId = ?
+       ORDER BY m.examDate DESC`,
+      [semesterId]
+    );
   },
 
-  async updateMark(id: number, updates: Partial<Omit<MarkRecord, 'id' | 'createdAt'>>): Promise<void> {
-    const clean: Partial<MarkRecord> = { ...updates };
-    if (clean.examName !== undefined) clean.examName = clean.examName.trim();
-    if (clean.remarks !== undefined) clean.remarks = clean.remarks.trim();
-    await db.marks.update(id, clean);
+  async createMark(input: Omit<MarkRecord, 'id' | 'createdAt'>): Promise<number> {
+    const { lastInsertRowId } = await executeSql(
+      `INSERT INTO marks (subjectId, examName, examDate, score, maxScore, remarks, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.subjectId,
+        input.examName.trim(),
+        input.examDate,
+        input.score,
+        input.maxScore,
+        input.remarks.trim(),
+        new Date().toISOString(),
+      ]
+    );
+    return lastInsertRowId;
+  },
+
+  async updateMark(
+    id: number,
+    updates: Partial<Omit<MarkRecord, 'id' | 'createdAt'>>
+  ): Promise<void> {
+    const fields: string[] = [];
+    const values: (string | number)[] = [];
+
+    if (updates.subjectId !== undefined) {
+      fields.push('subjectId = ?');
+      values.push(updates.subjectId);
+    }
+    if (updates.examName !== undefined) {
+      fields.push('examName = ?');
+      values.push(updates.examName.trim());
+    }
+    if (updates.examDate !== undefined) {
+      fields.push('examDate = ?');
+      values.push(updates.examDate);
+    }
+    if (updates.score !== undefined) {
+      fields.push('score = ?');
+      values.push(updates.score);
+    }
+    if (updates.maxScore !== undefined) {
+      fields.push('maxScore = ?');
+      values.push(updates.maxScore);
+    }
+    if (updates.remarks !== undefined) {
+      fields.push('remarks = ?');
+      values.push(updates.remarks.trim());
+    }
+
+    if (fields.length > 0) {
+      values.push(id);
+      await executeSql(`UPDATE marks SET ${fields.join(', ')} WHERE id = ?`, values);
+    }
   },
 
   async deleteMark(id: number): Promise<void> {
-    await db.marks.delete(id);
+    await executeSql('DELETE FROM marks WHERE id = ?', [id]);
   },
 
-  // ---------------- BACKUP & RESTORE ----------------
+  // ---------------- CSV & BACKUP & RESTORE ----------------
+  async getAllForCsv(): Promise<{
+    semesters: Semester[];
+    subjects: Subject[];
+    attendance: AttendanceRecord[];
+    marks: MarkRecord[];
+  }> {
+    const [semRows, subjects, attendance, marks] = await Promise.all([
+      queryAll<RawSemesterRow>('SELECT * FROM semesters'),
+      queryAll<Subject & Record<string, unknown>>('SELECT * FROM subjects'),
+      queryAll<AttendanceRecord & Record<string, unknown>>('SELECT * FROM attendance'),
+      queryAll<MarkRecord & Record<string, unknown>>('SELECT * FROM marks'),
+    ]);
+    return {
+      semesters: semRows.map(mapSemester),
+      subjects,
+      attendance,
+      marks,
+    };
+  },
+
   async exportBackup(settings?: AppSettings): Promise<BackupPayload> {
-    const [semesters, subjects, faculty, attendance, marks] = await Promise.all([
-      db.semesters.toArray(),
-      db.subjects.toArray(),
-      db.faculty.toArray(),
-      db.attendance.toArray(),
-      db.marks.toArray(),
+    const [semRows, subjects, faculty, attendance, marks] = await Promise.all([
+      queryAll<RawSemesterRow>('SELECT * FROM semesters'),
+      queryAll<Subject & Record<string, unknown>>('SELECT * FROM subjects'),
+      queryAll<Faculty & Record<string, unknown>>('SELECT * FROM faculty'),
+      queryAll<AttendanceRecord & Record<string, unknown>>('SELECT * FROM attendance'),
+      queryAll<MarkRecord & Record<string, unknown>>('SELECT * FROM marks'),
     ]);
 
     return {
@@ -244,7 +495,7 @@ export const academicService = {
       exportedAt: new Date().toISOString(),
       settings,
       data: {
-        semesters,
+        semesters: semRows.map(mapSemester),
         subjects,
         faculty,
         attendance,
@@ -254,50 +505,104 @@ export const academicService = {
   },
 
   async importBackup(payload: BackupPayload): Promise<void> {
-    await db.transaction(
-      'rw',
-      [db.semesters, db.subjects, db.faculty, db.attendance, db.marks],
-      async () => {
-        await Promise.all([
-          db.semesters.clear(),
-          db.subjects.clear(),
-          db.faculty.clear(),
-          db.attendance.clear(),
-          db.marks.clear(),
-        ]);
+    await runSqliteTransaction((db) => {
+      db.run('DELETE FROM marks;');
+      db.run('DELETE FROM attendance;');
+      db.run('DELETE FROM subjects;');
+      db.run('DELETE FROM faculty;');
+      db.run('DELETE FROM semesters;');
 
-        if (payload.data.semesters.length) {
-          await db.semesters.bulkPut(payload.data.semesters);
-        }
-        if (payload.data.faculty.length) {
-          await db.faculty.bulkPut(payload.data.faculty);
-        }
-        if (payload.data.subjects.length) {
-          await db.subjects.bulkPut(payload.data.subjects);
-        }
-        if (payload.data.attendance.length) {
-          await db.attendance.bulkPut(payload.data.attendance);
-        }
-        if (payload.data.marks.length) {
-          await db.marks.bulkPut(payload.data.marks);
-        }
+      for (const s of payload.data.semesters) {
+        db.run(
+          `INSERT INTO semesters (id, name, startDate, endDate, isCurrent, isArchived, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            s.id ?? null,
+            s.name,
+            s.startDate ?? '',
+            s.endDate ?? '',
+            s.isCurrent ? 1 : 0,
+            s.isArchived ? 1 : 0,
+            s.createdAt ?? new Date().toISOString(),
+          ]
+        );
       }
-    );
+
+      for (const f of payload.data.faculty) {
+        db.run(
+          `INSERT INTO faculty (id, semesterId, name, designation, email, notes, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            f.id ?? null,
+            f.semesterId,
+            f.name,
+            f.designation,
+            f.email ?? '',
+            f.notes ?? '',
+            f.createdAt ?? new Date().toISOString(),
+          ]
+        );
+      }
+
+      for (const sub of payload.data.subjects) {
+        db.run(
+          `INSERT INTO subjects (id, semesterId, name, code, facultyId, description, manualAttended, manualAbsent, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            sub.id ?? null,
+            sub.semesterId,
+            sub.name,
+            sub.code ?? '',
+            sub.facultyId ?? null,
+            sub.description ?? '',
+            sanitizeCount(sub.manualAttended),
+            sanitizeCount(sub.manualAbsent),
+            sub.createdAt ?? new Date().toISOString(),
+          ]
+        );
+      }
+
+      for (const att of payload.data.attendance) {
+        db.run(
+          `INSERT INTO attendance (id, subjectId, date, status, note, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            att.id ?? null,
+            att.subjectId,
+            att.date,
+            att.status,
+            att.note ?? '',
+            att.createdAt ?? new Date().toISOString(),
+          ]
+        );
+      }
+
+      for (const m of payload.data.marks) {
+        db.run(
+          `INSERT INTO marks (id, subjectId, examName, examDate, score, maxScore, remarks, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            m.id ?? null,
+            m.subjectId,
+            m.examName,
+            m.examDate ?? '',
+            m.score,
+            m.maxScore,
+            m.remarks ?? '',
+            m.createdAt ?? new Date().toISOString(),
+          ]
+        );
+      }
+    });
   },
 
   async clearAllData(): Promise<void> {
-    await db.transaction(
-      'rw',
-      [db.semesters, db.subjects, db.faculty, db.attendance, db.marks],
-      async () => {
-        await Promise.all([
-          db.semesters.clear(),
-          db.subjects.clear(),
-          db.faculty.clear(),
-          db.attendance.clear(),
-          db.marks.clear(),
-        ]);
-      }
-    );
+    await runSqliteTransaction((db) => {
+      db.run('DELETE FROM marks;');
+      db.run('DELETE FROM attendance;');
+      db.run('DELETE FROM subjects;');
+      db.run('DELETE FROM faculty;');
+      db.run('DELETE FROM semesters;');
+    });
   },
 };

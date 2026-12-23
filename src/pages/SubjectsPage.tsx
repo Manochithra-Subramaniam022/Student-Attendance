@@ -37,7 +37,7 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
   const [code, setCode] = useState('');
   const [facultyName, setFacultyName] = useState('');
   const [description, setDescription] = useState('');
-  const [manualAttended, setManualAttended] = useState('0');
+  const [manualTotal, setManualTotal] = useState('0');
   const [manualAbsent, setManualAbsent] = useState('0');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -80,7 +80,7 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
     setCode('');
     setFacultyName('');
     setDescription('');
-    setManualAttended('0');
+    setManualTotal('0');
     setManualAbsent('0');
     setFormError('');
     setModalOpen(true);
@@ -93,7 +93,7 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
     const matchedFac = facultyList.find((f) => f.id === sub.facultyId);
     setFacultyName(matchedFac?.name ?? '');
     setDescription(sub.description);
-    setManualAttended(String(sub.manualAttended ?? 0));
+    setManualTotal(String((sub.manualAttended ?? 0) + (sub.manualAbsent ?? 0)));
     setManualAbsent(String(sub.manualAbsent ?? 0));
     setFormError('');
     setModalOpen(true);
@@ -105,12 +105,19 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
       setFormError('Subject name is required.');
       return;
     }
-    const manAtt = Number(manualAttended);
+    const manTotal = Number(manualTotal);
     const manAbs = Number(manualAbsent);
-    if (!Number.isFinite(manAtt) || manAtt < 0 || !Number.isFinite(manAbs) || manAbs < 0) {
-      setFormError('Manual attendance counts must be 0 or greater.');
+    if (!Number.isFinite(manTotal) || manTotal < 0 || !Number.isFinite(manAbs) || manAbs < 0) {
+      setFormError('Total classes and absent counts must be 0 or greater.');
       return;
     }
+    if (manAbs > manTotal) {
+      setFormError('Absent classes cannot exceed total classes.');
+      return;
+    }
+    const safeTotal = Math.floor(manTotal);
+    const safeAbs = Math.floor(manAbs);
+    const safeAtt = safeTotal - safeAbs;
 
     setSaving(true);
     try {
@@ -124,8 +131,8 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
           code,
           facultyId: resolvedFacultyId,
           description,
-          manualAttended: Math.floor(manAtt),
-          manualAbsent: Math.floor(manAbs),
+          manualAttended: safeAtt,
+          manualAbsent: safeAbs,
         });
         showToast('Subject updated.');
       } else {
@@ -135,8 +142,8 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
           code,
           facultyId: resolvedFacultyId,
           description,
-          manualAttended: Math.floor(manAtt),
-          manualAbsent: Math.floor(manAbs),
+          manualAttended: safeAtt,
+          manualAbsent: safeAbs,
         });
         showToast('Subject created.');
       }
@@ -454,19 +461,19 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                Manual Attended (Baseline)
+                Total Classes
               </label>
               <input
                 type="number"
                 min={0}
-                value={manualAttended}
-                onChange={(e) => setManualAttended(e.target.value)}
+                value={manualTotal}
+                onChange={(e) => setManualTotal(e.target.value)}
                 className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-violet-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                Manual Absent (Baseline)
+                Absent
               </label>
               <input
                 type="number"

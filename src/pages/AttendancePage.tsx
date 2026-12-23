@@ -64,9 +64,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<AttendanceRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Manual attendance draft state keyed by subjectId
+  // Total Classes & Absent draft state keyed by subjectId
   const [manualDrafts, setManualDrafts] = useState<
-    Record<number, { attended: string; absent: string }>
+    Record<number, { total: string; absent: string }>
   >({});
 
   const effectiveSubjectId = useMemo(() => {
@@ -209,21 +209,58 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     }
   };
 
-  const handleSaveManual = async (subjectId: number, fallbackAtt: number, fallbackAbs: number) => {
+  const handleSaveManual = async (subjectId: number, fallbackTotal: number, fallbackAbs: number) => {
     const draft = manualDrafts[subjectId];
-    const att = Number(draft?.attended ?? fallbackAtt);
+    const total = Number(draft?.total ?? fallbackTotal);
     const abs = Number(draft?.absent ?? fallbackAbs);
 
-    if (!Number.isFinite(att) || att < 0 || !Number.isFinite(abs) || abs < 0) {
+    if (!Number.isFinite(total) || total < 0 || !Number.isFinite(abs) || abs < 0) {
       showToast('Counts must be 0 or greater.', 'error');
       return;
     }
+    if (abs > total) {
+      showToast('Absent classes cannot exceed total classes.', 'error');
+      return;
+    }
+
+    const safeTotal = Math.floor(total);
+    const safeAbs = Math.floor(abs);
+    await academicService.updateSubject(subjectId, {
+      manualAttended: safeTotal - safeAbs,
+      manualAbsent: safeAbs,
+    });
+    showToast('Total classes & absent saved.');
+  };
+
+  const handleStepManual = async (
+    subjectId: number,
+    currentAtt: number,
+    currentAbs: number,
+    field: 'total' | 'absent',
+    delta: number
+  ) => {
+    const currentTotal = currentAtt + currentAbs;
+    const nextTotal =
+      field === 'total'
+        ? Math.max(0, currentTotal + delta)
+        : Math.max(currentTotal, currentAbs + delta);
+    const nextAbs =
+      field === 'absent'
+        ? Math.max(0, currentAbs + delta)
+        : Math.min(currentAbs, nextTotal);
+
+    setManualDrafts((prev) => ({
+      ...prev,
+      [subjectId]: { total: String(nextTotal), absent: String(nextAbs) },
+    }));
 
     await academicService.updateSubject(subjectId, {
-      manualAttended: Math.floor(att),
-      manualAbsent: Math.floor(abs),
+      manualAttended: nextTotal - nextAbs,
+      manualAbsent: nextAbs,
     });
-    showToast('Manual attendance baseline saved.');
+    showToast(
+      field === 'total' ? `Total classes: ${nextTotal}` : `Absent: ${nextAbs}`
+    );
   };
 
   return (
@@ -490,21 +527,24 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
           <div className="grid gap-4 sm:grid-cols-2">
             {subjectsWithStats.map(({ subject, stats, attendanceRecords: subRecords }) => {
               const sid = subject.id!;
+              const savedTotal = (subject.manualAttended ?? 0) + (subject.manualAbsent ?? 0);
+              const savedAbs = subject.manualAbsent ?? 0;
               const draft = manualDrafts[sid] ?? {
-                attended: String(subject.manualAttended ?? 0),
-                absent: String(subject.manualAbsent ?? 0),
+                total: String(savedTotal),
+                absent: String(savedAbs),
               };
+              const draftTotalNum = Math.max(0, Number(draft.total) || 0);
+              const draftAbsNum = Math.max(0, Math.min(draftTotalNum, Number(draft.absent) || 0));
               const previewStats = computeSubjectAttendance(
                 {
-                  manualAttended: Number(draft.attended) || 0,
-                  manualAbsent: Number(draft.absent) || 0,
+                  manualAttended: Math.max(0, draftTotalNum - draftAbsNum),
+                  manualAbsent: draftAbsNum,
                 },
                 subRecords,
                 settings.attendanceTarget
               );
               const isDirty =
-                Number(draft.attended) !== subject.manualAttended ||
-                Number(draft.absent) !== subject.manualAbsent;
+                Number(draft.total) !== savedTotal || Number(draft.absent) !== savedAbs;
 
               return (
                 <div
@@ -523,19 +563,52 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                     <StatusBadge level={previewStats.statusLevel} />
                   </div>
 
+                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleStepManual(
+                          sid,
+                          subject.manualAttended,
+                          subject.manualAbsent,
+                          'total',
+                          1
+                        )
+                      }
+                      className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white active:scale-95 hover:bg-violet-700"
+                    >
+                      +1 Total Class
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleStepManual(
+                          sid,
+                          subject.manualAttended,
+                          subject.manualAbsent,
+                          'absent',
+                          1
+                        )
+                      }
+                      className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white active:scale-95 hover:bg-red-700"
+                    >
+                      +1 Absent
+                    </button>
+                  </div>
+
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                        Manual Attended
+                        Total Classes
                       </label>
                       <input
                         type="number"
                         min={0}
-                        value={draft.attended}
+                        value={draft.total}
                         onChange={(e) =>
                           setManualDrafts((prev) => ({
                             ...prev,
-                            [sid]: { ...draft, attended: e.target.value },
+                            [sid]: { ...draft, total: e.target.value },
                           }))
                         }
                         className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-900 focus:border-violet-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
@@ -543,7 +616,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                        Manual Absent
+                        Absent
                       </label>
                       <input
                         type="number"
@@ -575,9 +648,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                     <button
                       type="button"
                       disabled={!isDirty}
-                      onClick={() =>
-                        handleSaveManual(sid, subject.manualAttended, subject.manualAbsent)
-                      }
+                      onClick={() => handleSaveManual(sid, savedTotal, savedAbs)}
                       className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Save

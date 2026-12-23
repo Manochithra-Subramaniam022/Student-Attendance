@@ -60,9 +60,38 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
   const [editAttNote, setEditAttNote] = useState('');
   const [deleteAttTarget, setDeleteAttTarget] = useState<AttendanceRecord | null>(null);
 
-  // Manual baseline quick editor
-  const [manualAtt, setManualAtt] = useState(String(subject.manualAttended));
-  const [manualAbs, setManualAbs] = useState(String(subject.manualAbsent));
+  // Total Classes & Absent quick editor (stored as manualAttended = total - absent, manualAbsent = absent)
+  const currentManualTotal = (subject.manualAttended ?? 0) + (subject.manualAbsent ?? 0);
+  const currentManualAbsent = subject.manualAbsent ?? 0;
+  const [totalInput, setTotalInput] = useState(String(currentManualTotal));
+  const [absentInput, setAbsentInput] = useState(String(currentManualAbsent));
+
+  const saveTotalAndAbsent = async (nextTotal: number, nextAbsent: number, toastMsg?: string) => {
+    if (!subject.id) return;
+    const safeTotal = Math.max(0, Math.floor(nextTotal));
+    const safeAbsent = Math.max(0, Math.min(safeTotal, Math.floor(nextAbsent)));
+    const nextAttended = safeTotal - safeAbsent;
+
+    setTotalInput(String(safeTotal));
+    setAbsentInput(String(safeAbsent));
+    await academicService.updateSubject(subject.id, {
+      manualAttended: nextAttended,
+      manualAbsent: safeAbsent,
+    });
+    if (toastMsg) showToast(toastMsg);
+  };
+
+  const adjustPeriodCounter = async (field: 'total' | 'absent', delta: number) => {
+    if (field === 'total') {
+      const nextTotal = Math.max(0, currentManualTotal + delta);
+      const nextAbsent = Math.min(currentManualAbsent, nextTotal);
+      await saveTotalAndAbsent(nextTotal, nextAbsent, `Total classes: ${nextTotal}`);
+    } else {
+      const nextAbsent = Math.max(0, currentManualAbsent + delta);
+      const nextTotal = Math.max(currentManualTotal, nextAbsent);
+      await saveTotalAndAbsent(nextTotal, nextAbsent, `Absent: ${nextAbsent}`);
+    }
+  };
 
   // Marks modal (Internal or External)
   const [markModalOpen, setMarkModalOpen] = useState(false);
@@ -129,18 +158,17 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
   };
 
   const handleSaveManualBaseline = async () => {
-    if (!subject.id) return;
-    const att = Number(manualAtt);
-    const abs = Number(manualAbs);
-    if (!Number.isFinite(att) || att < 0 || !Number.isFinite(abs) || abs < 0) {
+    const total = Number(totalInput);
+    const absent = Number(absentInput);
+    if (!Number.isFinite(total) || total < 0 || !Number.isFinite(absent) || absent < 0) {
       showToast('Counts must be 0 or greater.', 'error');
       return;
     }
-    await academicService.updateSubject(subject.id, {
-      manualAttended: Math.floor(att),
-      manualAbsent: Math.floor(abs),
-    });
-    showToast('Manual baseline updated.');
+    if (absent > total) {
+      showToast('Absent classes cannot exceed total classes.', 'error');
+      return;
+    }
+    await saveTotalAndAbsent(total, absent, 'Total classes & absent updated.');
   };
 
   const handleSaveEditAtt = async (e: React.FormEvent) => {
@@ -497,29 +525,89 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
             </div>
           </div>
 
-          {/* Manual Totals Quick Edit */}
+          {/* Total Classes & Absent (1-Tap Push Buttons + Exact Edit) */}
           <div className="rounded-xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Manual Baseline Totals
-            </h3>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                Total Classes &amp; Absent
+              </h3>
+              <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                Attended: {subject.manualAttended}
+              </span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-violet-200/80 bg-violet-50/40 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
+                <p className="text-[11px] font-medium text-violet-700 dark:text-violet-300">
+                  Total Classes
+                </p>
+                <p className="mt-0.5 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                  {currentManualTotal}
+                </p>
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => adjustPeriodCounter('total', -1)}
+                    disabled={currentManualTotal <= 0}
+                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 active:scale-95 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    -1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustPeriodCounter('total', 1)}
+                    className="flex-1 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white shadow-xs active:scale-95 hover:bg-violet-700"
+                  >
+                    +1 Total
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-3 dark:border-red-900/50 dark:bg-red-950/20">
+                <p className="text-[11px] font-medium text-red-700 dark:text-red-300">
+                  Absent
+                </p>
+                <p className="mt-0.5 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                  {currentManualAbsent}
+                </p>
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => adjustPeriodCounter('absent', -1)}
+                    disabled={currentManualAbsent <= 0}
+                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 active:scale-95 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    -1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustPeriodCounter('absent', 1)}
+                    className="flex-1 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white shadow-xs active:scale-95 hover:bg-red-700"
+                  >
+                    +1 Absent
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-3 sm:grid-cols-3 dark:border-zinc-800">
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-500">Manual Attended</label>
+                <label className="mb-1 block text-[11px] text-zinc-500">Total Classes</label>
                 <input
                   type="number"
                   min={0}
-                  value={manualAtt}
-                  onChange={(e) => setManualAtt(e.target.value)}
+                  value={totalInput}
+                  onChange={(e) => setTotalInput(e.target.value)}
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-800"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-500">Manual Absent</label>
+                <label className="mb-1 block text-[11px] text-zinc-500">Absent</label>
                 <input
                   type="number"
                   min={0}
-                  value={manualAbs}
-                  onChange={(e) => setManualAbs(e.target.value)}
+                  value={absentInput}
+                  onChange={(e) => setAbsentInput(e.target.value)}
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-800"
                 />
               </div>
@@ -529,7 +617,7 @@ export const SubjectDetailView: React.FC<SubjectDetailViewProps> = ({
                   onClick={handleSaveManualBaseline}
                   className="w-full rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700"
                 >
-                  Update Baseline
+                  Save Exact
                 </button>
               </div>
             </div>

@@ -66,7 +66,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
   const [subCode, setSubCode] = useState('');
   const [subFacultyName, setSubFacultyName] = useState('');
   const [subDesc, setSubDesc] = useState('');
-  const [subManAtt, setSubManAtt] = useState('0');
+  const [subManTotal, setSubManTotal] = useState('0');
   const [subManAbs, setSubManAbs] = useState('0');
   const [subError, setSubError] = useState('');
   const [subSaving, setSubSaving] = useState(false);
@@ -199,7 +199,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
     setSubCode('');
     setSubFacultyName('');
     setSubDesc('');
-    setSubManAtt('0');
+    setSubManTotal('0');
     setSubManAbs('0');
     setSubError('');
     setSubModalOpen(true);
@@ -212,7 +212,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
     const matchedFac = facultyList.find((f) => f.id === sub.facultyId);
     setSubFacultyName(matchedFac?.name ?? '');
     setSubDesc(sub.description);
-    setSubManAtt(String(sub.manualAttended ?? 0));
+    setSubManTotal(String((sub.manualAttended ?? 0) + (sub.manualAbsent ?? 0)));
     setSubManAbs(String(sub.manualAbsent ?? 0));
     setSubError('');
     setSubModalOpen(true);
@@ -225,12 +225,19 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
       setSubError('Subject name is required.');
       return;
     }
-    const manAtt = Number(subManAtt);
+    const manTotal = Number(subManTotal);
     const manAbs = Number(subManAbs);
-    if (!Number.isFinite(manAtt) || manAtt < 0 || !Number.isFinite(manAbs) || manAbs < 0) {
-      setSubError('Manual counts must be 0 or greater.');
+    if (!Number.isFinite(manTotal) || manTotal < 0 || !Number.isFinite(manAbs) || manAbs < 0) {
+      setSubError('Total classes and absent counts must be 0 or greater.');
       return;
     }
+    if (manAbs > manTotal) {
+      setSubError('Absent classes cannot exceed total classes.');
+      return;
+    }
+    const safeTotal = Math.floor(manTotal);
+    const safeAbs = Math.floor(manAbs);
+    const safeAtt = safeTotal - safeAbs;
 
     setSubSaving(true);
     try {
@@ -244,8 +251,8 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
           code: subCode,
           facultyId: resolvedFacultyId,
           description: subDesc,
-          manualAttended: Math.floor(manAtt),
-          manualAbsent: Math.floor(manAbs),
+          manualAttended: safeAtt,
+          manualAbsent: safeAbs,
         });
         showToast('Subject updated.');
       } else {
@@ -255,8 +262,8 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
           code: subCode,
           facultyId: resolvedFacultyId,
           description: subDesc,
-          manualAttended: Math.floor(manAtt),
-          manualAbsent: Math.floor(manAbs),
+          manualAttended: safeAtt,
+          manualAbsent: safeAbs,
         });
         setOpenedSubjectId(newSubId);
         showToast('Subject added.');
@@ -527,19 +534,19 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Manual Attended
+                  Total Classes
                 </label>
                 <input
                   type="number"
                   min={0}
-                  value={subManAtt}
-                  onChange={(e) => setSubManAtt(e.target.value)}
+                  value={subManTotal}
+                  onChange={(e) => setSubManTotal(e.target.value)}
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Manual Absent
+                  Absent
                 </label>
                 <input
                   type="number"

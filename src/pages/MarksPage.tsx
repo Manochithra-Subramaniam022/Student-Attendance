@@ -11,7 +11,7 @@ import {
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { academicService } from '../services/academicService';
-import type { MarkRecord, Semester, Subject } from '../types/models';
+import type { MarkRecord, MarkType, Semester, Subject } from '../types/models';
 import { buildCsv, downloadTextFile } from '../utils/exportUtils';
 import { Modal } from '../components/common/Modal';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -30,10 +30,12 @@ export const MarksPage: React.FC<MarksPageProps> = ({
 }) => {
   const { navigateTo, showToast } = useApp();
   const [filterSubjectId, setFilterSubjectId] = useState<string>('all');
+  const [filterType, setFilterType] = useState<'all' | MarkType>('all');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MarkRecord | null>(null);
   const [subjectId, setSubjectId] = useState<string>('');
+  const [examType, setExamType] = useState<MarkType>('external');
   const [examName, setExamName] = useState('');
   const [examDate, setExamDate] = useState('');
   const [score, setScore] = useState('');
@@ -54,12 +56,13 @@ export const MarksPage: React.FC<MarksPageProps> = ({
   }, [subjects]);
 
   const filteredMarks = useMemo(() => {
-    const list =
-      filterSubjectId === 'all'
-        ? marksRecords
-        : marksRecords.filter((m) => String(m.subjectId) === filterSubjectId);
+    const list = marksRecords.filter((m) => {
+      const matchSub = filterSubjectId === 'all' || String(m.subjectId) === filterSubjectId;
+      const matchType = filterType === 'all' || (m.examType ?? 'external') === filterType;
+      return matchSub && matchType;
+    });
     return [...list].sort((a, b) => b.examDate.localeCompare(a.examDate));
-  }, [marksRecords, filterSubjectId]);
+  }, [marksRecords, filterSubjectId, filterType]);
 
   const stats = useMemo(() => {
     if (filteredMarks.length === 0) {
@@ -110,10 +113,11 @@ export const MarksPage: React.FC<MarksPageProps> = ({
     setSubjectId(
       filterSubjectId !== 'all' ? filterSubjectId : String(subjects[0]?.id ?? '')
     );
+    setExamType(filterType === 'internal' ? 'internal' : 'external');
     setExamName('');
     setExamDate(new Date().toISOString().slice(0, 10));
     setScore('');
-    setMaxScore('100');
+    setMaxScore(filterType === 'internal' ? '25' : '100');
     setRemarks('');
     setFormError('');
     setModalOpen(true);
@@ -122,6 +126,7 @@ export const MarksPage: React.FC<MarksPageProps> = ({
   const openEdit = (m: MarkRecord) => {
     setEditing(m);
     setSubjectId(String(m.subjectId));
+    setExamType(m.examType ?? 'external');
     setExamName(m.examName);
     setExamDate(m.examDate);
     setScore(String(m.score));
@@ -161,23 +166,25 @@ export const MarksPage: React.FC<MarksPageProps> = ({
       if (editing?.id) {
         await academicService.updateMark(editing.id, {
           subjectId: sid,
+          examType,
           examName,
           examDate,
           score: numScore,
           maxScore: numMax,
           remarks,
         });
-        showToast('External mark updated.');
+        showToast('Mark updated.');
       } else {
         await academicService.createMark({
           subjectId: sid,
+          examType,
           examName,
           examDate,
           score: numScore,
           maxScore: numMax,
           remarks,
         });
-        showToast('External mark recorded.');
+        showToast('Mark recorded.');
       }
       setModalOpen(false);
     } catch {
@@ -259,7 +266,7 @@ export const MarksPage: React.FC<MarksPageProps> = ({
         </div>
       </div>
 
-      {/* Filter & Summary */}
+      {/* Filter & Type Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <select
           value={filterSubjectId}
@@ -274,6 +281,23 @@ export const MarksPage: React.FC<MarksPageProps> = ({
             </option>
           ))}
         </select>
+
+        <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
+          {(['all', 'internal', 'external'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setFilterType(t)}
+              className={`rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                filterType === t
+                  ? 'bg-violet-600 text-white'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
       </div>
 
       {filteredMarks.length === 0 ? (
@@ -492,6 +516,36 @@ export const MarksPage: React.FC<MarksPageProps> = ({
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Mark Type
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setExamType('internal')}
+                className={`rounded-lg border py-2 text-xs font-medium ${
+                  examType === 'internal'
+                    ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
+                    : 'border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400'
+                }`}
+              >
+                Internal
+              </button>
+              <button
+                type="button"
+                onClick={() => setExamType('external')}
+                className={`rounded-lg border py-2 text-xs font-medium ${
+                  examType === 'external'
+                    ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
+                    : 'border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400'
+                }`}
+              >
+                External
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

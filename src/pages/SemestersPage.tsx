@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Plus,
   CheckCircle2,
@@ -8,21 +8,38 @@ import {
   Trash2,
   Layers,
   Calendar,
+  ArrowLeft,
+  BookOpen,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { academicService } from '../services/academicService';
-import type { Semester } from '../types/models';
+import type { Faculty, Semester, Subject } from '../types/models';
+import type { SubjectWithStats } from '../hooks/useAcademicData';
 import { Modal } from '../components/common/Modal';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { EmptyState } from '../components/common/EmptyState';
+import { StatusBadge } from '../components/common/StatusBadge';
+import { SubjectDetailView } from '../components/subjects/SubjectDetailView';
 
 interface SemestersPageProps {
   semesters: Semester[];
+  subjectsWithStats: SubjectWithStats[];
+  facultyList: Faculty[];
 }
 
-export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
+export const SemestersPage: React.FC<SemestersPageProps> = ({
+  semesters,
+  subjectsWithStats,
+  facultyList,
+}) => {
   const { activeSemesterId, setActiveSemesterId, showToast } = useApp();
 
+  // Drill-down state: Semester -> Subject
+  const [openedSemesterId, setOpenedSemesterId] = useState<number | null>(null);
+  const [openedSubjectId, setOpenedSubjectId] = useState<number | null>(null);
+
+  // Semester CRUD modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSemester, setEditingSemester] = useState<Semester | null>(null);
   const [name, setName] = useState('');
@@ -32,6 +49,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Delete semester
   const [deleteTarget, setDeleteTarget] = useState<Semester | null>(null);
   const [deleteImpact, setDeleteImpact] = useState<{
     subjects: number;
@@ -40,6 +58,36 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
     marks: number;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Subject CRUD modal inside opened semester
+  const [subModalOpen, setSubModalOpen] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [subName, setSubName] = useState('');
+  const [subCode, setSubCode] = useState('');
+  const [subFacultyName, setSubFacultyName] = useState('');
+  const [subDesc, setSubDesc] = useState('');
+  const [subManAtt, setSubManAtt] = useState('0');
+  const [subManAbs, setSubManAbs] = useState('0');
+  const [subError, setSubError] = useState('');
+  const [subSaving, setSubSaving] = useState(false);
+  const [deleteSubTarget, setDeleteSubTarget] = useState<Subject | null>(null);
+
+  const openedSemester = useMemo(
+    () => semesters.find((s) => s.id === openedSemesterId) ?? null,
+    [semesters, openedSemesterId]
+  );
+
+  const openedSubjectDetail = useMemo(
+    () => subjectsWithStats.find((s) => s.subject.id === openedSubjectId) ?? null,
+    [subjectsWithStats, openedSubjectId]
+  );
+
+  const openSemesterView = (sem: Semester) => {
+    if (!sem.id) return;
+    setActiveSemesterId(sem.id);
+    setOpenedSemesterId(sem.id);
+    setOpenedSubjectId(null);
+  };
 
   const openCreateModal = () => {
     setEditingSemester(null);
@@ -91,10 +139,9 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
           isCurrent,
           isArchived: false,
         });
-        if (isCurrent || semesters.length === 0) {
-          setActiveSemesterId(newId);
-        }
-        showToast('Semester created.');
+        setActiveSemesterId(newId);
+        setOpenedSemesterId(newId);
+        showToast('Semester created. Now add your subjects!');
       }
       setModalOpen(false);
     } catch {
@@ -133,6 +180,10 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
     setDeleting(true);
     try {
       await academicService.deleteSemester(deleteTarget.id);
+      if (openedSemesterId === deleteTarget.id) {
+        setOpenedSemesterId(null);
+        setOpenedSubjectId(null);
+      }
       showToast(`Deleted ${deleteTarget.name} and its associated records.`);
       setDeleteTarget(null);
       setDeleteImpact(null);
@@ -141,6 +192,398 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
     }
   };
 
+  // Subject helpers inside opened semester
+  const openCreateSubject = () => {
+    setEditingSubject(null);
+    setSubName('');
+    setSubCode('');
+    setSubFacultyName('');
+    setSubDesc('');
+    setSubManAtt('0');
+    setSubManAbs('0');
+    setSubError('');
+    setSubModalOpen(true);
+  };
+
+  const openEditSubject = (sub: Subject) => {
+    setEditingSubject(sub);
+    setSubName(sub.name);
+    setSubCode(sub.code);
+    const matchedFac = facultyList.find((f) => f.id === sub.facultyId);
+    setSubFacultyName(matchedFac?.name ?? '');
+    setSubDesc(sub.description);
+    setSubManAtt(String(sub.manualAttended ?? 0));
+    setSubManAbs(String(sub.manualAbsent ?? 0));
+    setSubError('');
+    setSubModalOpen(true);
+  };
+
+  const handleSaveSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!openedSemester?.id) return;
+    if (!subName.trim()) {
+      setSubError('Subject name is required.');
+      return;
+    }
+    const manAtt = Number(subManAtt);
+    const manAbs = Number(subManAbs);
+    if (!Number.isFinite(manAtt) || manAtt < 0 || !Number.isFinite(manAbs) || manAbs < 0) {
+      setSubError('Manual counts must be 0 or greater.');
+      return;
+    }
+
+    setSubSaving(true);
+    try {
+      const resolvedFacultyId = await academicService.resolveFacultyByName(
+        openedSemester.id,
+        subFacultyName
+      );
+      if (editingSubject?.id) {
+        await academicService.updateSubject(editingSubject.id, {
+          name: subName,
+          code: subCode,
+          facultyId: resolvedFacultyId,
+          description: subDesc,
+          manualAttended: Math.floor(manAtt),
+          manualAbsent: Math.floor(manAbs),
+        });
+        showToast('Subject updated.');
+      } else {
+        const newSubId = await academicService.createSubject({
+          semesterId: openedSemester.id,
+          name: subName,
+          code: subCode,
+          facultyId: resolvedFacultyId,
+          description: subDesc,
+          manualAttended: Math.floor(manAtt),
+          manualAbsent: Math.floor(manAbs),
+        });
+        setOpenedSubjectId(newSubId);
+        showToast('Subject added.');
+      }
+      setSubModalOpen(false);
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  // ---------------- LEVEL 3: SUBJECT WORKSPACE (Attendance + Internal/External Marks) ----------------
+  if (openedSemester && openedSubjectDetail) {
+    return (
+      <>
+        <SubjectDetailView
+          detail={openedSubjectDetail}
+          semesterName={openedSemester.name}
+          onBack={() => setOpenedSubjectId(null)}
+          onEditSubject={() => openEditSubject(openedSubjectDetail.subject)}
+          onDeleteSubject={() => setDeleteSubTarget(openedSubjectDetail.subject)}
+        />
+        <Modal
+          open={subModalOpen}
+          onClose={() => setSubModalOpen(false)}
+          title={editingSubject ? 'Edit Subject' : 'Add Subject'}
+        >
+          <form onSubmit={handleSaveSubject} className="space-y-4">
+            {subError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {subError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Subject Name *
+                </label>
+                <input
+                  type="text"
+                  value={subName}
+                  onChange={(e) => setSubName(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Code
+                </label>
+                <input
+                  type="text"
+                  value={subCode}
+                  onChange={(e) => setSubCode(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm uppercase dark:border-zinc-700 dark:bg-zinc-800"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Description / Notes
+              </label>
+              <textarea
+                rows={3}
+                value={subDesc}
+                onChange={(e) => setSubDesc(e.target.value)}
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSubModalOpen(false)}
+                className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={subSaving}
+                className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white"
+              >
+                {subSaving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+        <ConfirmDialog
+          open={Boolean(deleteSubTarget)}
+          onClose={() => setDeleteSubTarget(null)}
+          onConfirm={async () => {
+            if (deleteSubTarget?.id) {
+              await academicService.deleteSubject(deleteSubTarget.id);
+              setOpenedSubjectId(null);
+              setDeleteSubTarget(null);
+              showToast(`Deleted ${deleteSubTarget.name}.`);
+            }
+          }}
+          title={`Delete "${deleteSubTarget?.name}"?`}
+          description="This permanently deletes the subject along with its attendance and marks."
+          confirmLabel="Delete Subject"
+        />
+      </>
+    );
+  }
+
+  // ---------------- LEVEL 2: SEMESTER SUBJECTS VIEW ----------------
+  if (openedSemester) {
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setOpenedSemesterId(null)}
+              className="rounded-lg border border-zinc-200 bg-white p-2 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+              aria-label="Back to semesters"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-zinc-900 sm:text-xl dark:text-zinc-100">
+                {openedSemester.name}
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Tap any subject to manage its Attendance, Internal Marks, and External Marks.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={openCreateSubject}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-violet-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Subject
+          </button>
+        </div>
+
+        {subjectsWithStats.length === 0 ? (
+          <EmptyState
+            icon={BookOpen}
+            title={`No subjects in ${openedSemester.name}`}
+            description="Add a subject to start tracking its attendance, internal marks, and external marks."
+            actionLabel="Add Subject"
+            onAction={openCreateSubject}
+          />
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {subjectsWithStats.map(({ subject, stats, marks }) => {
+              const internalCount = marks.filter(
+                (m) => (m.examType ?? 'external') === 'internal'
+              ).length;
+              const externalCount = marks.filter(
+                (m) => (m.examType ?? 'external') === 'external'
+              ).length;
+              return (
+                <div
+                  key={subject.id}
+                  onClick={() => setOpenedSubjectId(subject.id!)}
+                  className="cursor-pointer rounded-xl border border-zinc-200 bg-white p-4 transition-all hover:border-violet-300 active:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-violet-700"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      {subject.code && (
+                        <span className="inline-block rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+                          {subject.code}
+                        </span>
+                      )}
+                      <h3 className="mt-1 truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                        {subject.name}
+                      </h3>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-zinc-500 dark:text-zinc-400">
+                        Attendance ({stats.totalAttended}/{stats.totalConducted})
+                      </span>
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {stats.totalConducted > 0 ? `${stats.percentage.toFixed(1)}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                      <div
+                        className={`h-full rounded-full ${
+                          stats.statusLevel === 'danger'
+                            ? 'bg-red-500'
+                            : stats.statusLevel === 'warning'
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${Math.min(100, stats.percentage)}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <StatusBadge level={stats.statusLevel} />
+                      <span className="text-[11px] text-zinc-400">
+                        {internalCount} int · {externalCount} ext
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Add Subject Modal inside Semester */}
+        <Modal
+          open={subModalOpen}
+          onClose={() => setSubModalOpen(false)}
+          title={editingSubject ? 'Edit Subject' : `Add Subject to ${openedSemester.name}`}
+        >
+          <form onSubmit={handleSaveSubject} className="space-y-4">
+            {subError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {subError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Subject Name *
+                </label>
+                <input
+                  type="text"
+                  value={subName}
+                  onChange={(e) => setSubName(e.target.value)}
+                  placeholder="e.g., Operating Systems"
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Code
+                </label>
+                <input
+                  type="text"
+                  value={subCode}
+                  onChange={(e) => setSubCode(e.target.value)}
+                  placeholder="CS401"
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm uppercase dark:border-zinc-700 dark:bg-zinc-800"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Assigned Faculty
+              </label>
+              <input
+                type="text"
+                list="sem-faculty-list"
+                value={subFacultyName}
+                onChange={(e) => setSubFacultyName(e.target.value)}
+                placeholder="Type faculty name or pick from list"
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+              />
+              <datalist id="sem-faculty-list">
+                {facultyList.map((fac) => (
+                  <option key={fac.id} value={fac.name} />
+                ))}
+              </datalist>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Manual Attended
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={subManAtt}
+                  onChange={(e) => setSubManAtt(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Manual Absent
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={subManAbs}
+                  onChange={(e) => setSubManAbs(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Notes (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={subDesc}
+                onChange={(e) => setSubDesc(e.target.value)}
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSubModalOpen(false)}
+                className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={subSaving}
+                className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white"
+              >
+                {subSaving ? 'Saving...' : 'Add Subject'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      </div>
+    );
+  }
+
+  // ---------------- LEVEL 1: ALL SEMESTERS LIST ----------------
   const activeSemesters = semesters.filter((s) => !s.isArchived);
   const archivedSemesters = semesters.filter((s) => s.isArchived);
 
@@ -152,7 +595,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
             Semesters
           </h1>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Organize your academic terms. Switching semesters isolates subjects, attendance, faculty, and marks.
+            Tap any semester to open its subjects, attendance, and internal/external marks.
           </p>
         </div>
         <button
@@ -169,7 +612,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
         <EmptyState
           icon={Layers}
           title="No semesters yet"
-          description="Create your first semester (e.g., Fall 2026 or Semester 4) to start adding subjects and tracking attendance."
+          description="Create your first semester (e.g., Fall 2026 or Semester 4) to start adding subjects, internal marks, and attendance."
           actionLabel="Create Semester"
           onAction={openCreateModal}
         />
@@ -182,7 +625,8 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
                 return (
                   <div
                     key={sem.id}
-                    className={`flex flex-col justify-between rounded-xl border bg-white p-4 transition-all dark:bg-zinc-900 ${
+                    onClick={() => openSemesterView(sem)}
+                    className={`flex cursor-pointer flex-col justify-between rounded-xl border bg-white p-4 transition-all hover:border-violet-300 active:bg-zinc-50 dark:bg-zinc-900 ${
                       isViewing
                         ? 'border-violet-400 ring-2 ring-violet-500/15 dark:border-violet-600'
                         : 'border-zinc-200 dark:border-zinc-800'
@@ -203,37 +647,35 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
                             </p>
                           )}
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex items-center gap-1">
                           {sem.isCurrent && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
                               <CheckCircle2 className="h-3 w-3" />
                               Current
                             </span>
                           )}
+                          <ChevronRight className="h-4 w-4 text-zinc-400" />
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                    <div
+                      className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="flex items-center gap-1.5">
-                        {!isViewing ? (
-                          <button
-                            type="button"
-                            onClick={() => sem.id && setActiveSemesterId(sem.id)}
-                            className="rounded-md bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                          >
-                            Switch
-                          </button>
-                        ) : (
-                          <span className="px-1 text-[11px] font-medium text-violet-600 dark:text-violet-400">
-                            Viewing
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => openSemesterView(sem)}
+                          className="rounded-md bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 hover:bg-violet-100 dark:bg-violet-950/50 dark:text-violet-300"
+                        >
+                          Open Subjects
+                        </button>
                         {!sem.isCurrent && (
                           <button
                             type="button"
                             onClick={() => handleSetCurrent(sem)}
-                            className="rounded-md px-2 py-1 text-xs font-medium text-violet-600 transition-colors hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/40"
+                            className="rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
                           >
                             Set Current
                           </button>
@@ -244,7 +686,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
                         <button
                           type="button"
                           onClick={() => openEditModal(sem)}
-                          className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
                           title="Edit semester"
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -252,7 +694,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
                         <button
                           type="button"
                           onClick={() => handleToggleArchive(sem)}
-                          className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
                           title="Archive semester"
                         >
                           <Archive className="h-3.5 w-3.5" />
@@ -260,7 +702,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
                         <button
                           type="button"
                           onClick={() => requestDelete(sem)}
-                          className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                          className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                           title="Delete semester"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -295,10 +737,10 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => sem.id && setActiveSemesterId(sem.id)}
+                        onClick={() => openSemesterView(sem)}
                         className="rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-800"
                       >
-                        View
+                        Open
                       </button>
                       <button
                         type="button"
@@ -325,7 +767,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
         </div>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* Create / Edit Semester Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -410,7 +852,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
         title={`Delete "${deleteTarget?.name}"?`}
-        description="Deleting a semester permanently removes all subjects, attendance logs, external marks, and faculty linked to it. This action cannot be undone."
+        description="Deleting a semester permanently removes all subjects, attendance logs, marks, and faculty linked to it. This action cannot be undone."
         confirmLabel="Delete Semester"
         loading={deleting}
       >
@@ -420,7 +862,7 @@ export const SemestersPage: React.FC<SemestersPageProps> = ({ semesters }) => {
             <ul className="mt-1 list-inside list-disc space-y-0.5">
               <li>{deleteImpact.subjects} subject(s)</li>
               <li>{deleteImpact.attendance} attendance record(s)</li>
-              <li>{deleteImpact.marks} external mark(s)</li>
+              <li>{deleteImpact.marks} mark(s)</li>
               <li>{deleteImpact.faculty} faculty member(s)</li>
             </ul>
           </div>

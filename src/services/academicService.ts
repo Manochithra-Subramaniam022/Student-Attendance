@@ -295,6 +295,23 @@ export const academicService = {
     await executeSql('DELETE FROM faculty WHERE id = ?', [facultyId]);
   },
 
+  async resolveFacultyByName(semesterId: number, rawName: string): Promise<number | null> {
+    const trimmed = rawName.trim();
+    if (!trimmed) return null;
+    const existing = await queryOne<{ id: number }>(
+      'SELECT id FROM faculty WHERE semesterId = ? AND LOWER(name) = LOWER(?) LIMIT 1',
+      [semesterId, trimmed]
+    );
+    if (existing?.id) return Number(existing.id);
+    return this.createFaculty({
+      semesterId,
+      name: trimmed,
+      designation: 'Faculty',
+      email: '',
+      notes: '',
+    });
+  },
+
   // ---------------- ATTENDANCE ----------------
   async listAttendanceBySemester(semesterId: number): Promise<AttendanceRecord[]> {
     return queryAll<AttendanceRecord & Record<string, unknown>>(
@@ -403,10 +420,11 @@ export const academicService = {
 
   async createMark(input: Omit<MarkRecord, 'id' | 'createdAt'>): Promise<number> {
     const { lastInsertRowId } = await executeSql(
-      `INSERT INTO marks (subjectId, examName, examDate, score, maxScore, remarks, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO marks (subjectId, examType, examName, examDate, score, maxScore, remarks, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         input.subjectId,
+        input.examType ?? 'external',
         input.examName.trim(),
         input.examDate,
         input.score,
@@ -428,6 +446,10 @@ export const academicService = {
     if (updates.subjectId !== undefined) {
       fields.push('subjectId = ?');
       values.push(updates.subjectId);
+    }
+    if (updates.examType !== undefined) {
+      fields.push('examType = ?');
+      values.push(updates.examType);
     }
     if (updates.examName !== undefined) {
       fields.push('examName = ?');
@@ -579,11 +601,12 @@ export const academicService = {
 
       for (const m of payload.data.marks) {
         db.run(
-          `INSERT INTO marks (id, subjectId, examName, examDate, score, maxScore, remarks, createdAt)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO marks (id, subjectId, examType, examName, examDate, score, maxScore, remarks, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             m.id ?? null,
             m.subjectId,
+            m.examType ?? 'external',
             m.examName,
             m.examDate ?? '',
             m.score,

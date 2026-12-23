@@ -1,4 +1,5 @@
 export type AttendanceStatus = 'present' | 'absent';
+export type MarkType = 'internal' | 'external';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type NavTab =
@@ -54,6 +55,7 @@ export interface AttendanceRecord {
 export interface MarkRecord {
   id?: number;
   subjectId: number;
+  examType?: MarkType;
   examName: string;
   examDate: string; // YYYY-MM-DD
   score: number;

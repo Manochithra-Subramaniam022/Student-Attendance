@@ -103,6 +103,7 @@ const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS marks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     subjectId INTEGER NOT NULL,
+    examType TEXT NOT NULL DEFAULT 'external',
     examName TEXT NOT NULL,
     examDate TEXT NOT NULL DEFAULT '',
     score REAL NOT NULL,
@@ -128,6 +129,12 @@ export async function getSqliteDb(): Promise<Database> {
       const existingBytes = await loadBinaryFromIdb();
       const db = existingBytes ? new SQL.Database(existingBytes) : new SQL.Database();
       db.run(SCHEMA_SQL);
+      // Ensure examType column exists on older persisted SQLite databases
+      const markCols = db.exec('PRAGMA table_info(marks);');
+      const hasExamType = markCols[0]?.values.some((row) => row[1] === 'examType') ?? false;
+      if (!hasExamType) {
+        db.run("ALTER TABLE marks ADD COLUMN examType TEXT NOT NULL DEFAULT 'external';");
+      }
       dbInstance = db;
       if (!existingBytes) {
         await saveBinaryToIdb(db.export());

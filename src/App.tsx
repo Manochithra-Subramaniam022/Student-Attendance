@@ -62,7 +62,13 @@ const AppContent: React.FC = () => {
           subjects={subjects}
         />
       )}
-      {activeTab === 'semesters' && <SemestersPage semesters={semesters} />}
+      {activeTab === 'semesters' && (
+        <SemestersPage
+          semesters={semesters}
+          subjectsWithStats={subjectsWithStats}
+          facultyList={facultyList}
+        />
+      )}
       {activeTab === 'settings' && <SettingsPage />}
       <ToastContainer />
     </AppShell>

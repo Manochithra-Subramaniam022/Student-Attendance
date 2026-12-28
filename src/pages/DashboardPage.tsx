@@ -84,7 +84,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             Dashboard
           </h1>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Welcome to mano's tracker. All your data is stored privately on this device.
+            Welcome to Manch. All your data is stored privately on this device.
           </p>
         </div>
         <EmptyState

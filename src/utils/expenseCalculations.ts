@@ -7,13 +7,31 @@ export interface PeriodSummary {
   count: number;
 }
 
+export interface CategorySummary {
+  category: string;
+  total: number;
+  count: number;
+  percentage: number;
+}
+
+export interface DailyTrendPoint {
+  date: string;
+  label: string;
+  total: number;
+}
+
 export interface ExpenseOverview {
   todayTotal: number;
   weekTotal: number;
   monthTotal: number;
   allTimeTotal: number;
+  monthCount: number;
+  dailyAverageMonth: number;
+  largestExpense: ExpenseRecord | null;
   weeklyBreakdown: PeriodSummary[];
   monthlyBreakdown: PeriodSummary[];
+  categoryBreakdown: CategorySummary[];
+  dailyTrend: DailyTrendPoint[];
 }
 
 function parseLocalDate(dateStr: string): Date | null {
@@ -82,9 +100,13 @@ export function calculateExpenseOverview(
   let weekTotal = 0;
   let monthTotal = 0;
   let allTimeTotal = 0;
+  let monthCount = 0;
+  let largestExpense: ExpenseRecord | null = null;
 
   const weekMap = new Map<string, { total: number; count: number }>();
   const monthMap = new Map<string, { total: number; count: number }>();
+  const categoryMap = new Map<string, { total: number; count: number }>();
+  const dailyMap = new Map<string, number>();
 
   for (const exp of expenses) {
     const amt = typeof exp.amount === 'number' && Number.isFinite(exp.amount) ? exp.amount : 0;
@@ -104,10 +126,42 @@ export function calculateExpenseOverview(
     const mk = exp.date.slice(0, 7);
     if (mk === currentMonthKey) {
       monthTotal += amt;
+      monthCount += 1;
+      if (!largestExpense || amt > largestExpense.amount) {
+        largestExpense = exp;
+      }
+      const cat = exp.category || 'Other';
+      const prevCat = categoryMap.get(cat) ?? { total: 0, count: 0 };
+      categoryMap.set(cat, { total: prevCat.total + amt, count: prevCat.count + 1 });
+      dailyMap.set(exp.date, (dailyMap.get(exp.date) ?? 0) + amt);
     }
     const prevMk = monthMap.get(mk) ?? { total: 0, count: 0 };
     monthMap.set(mk, { total: prevMk.total + amt, count: prevMk.count + 1 });
   }
+
+  const refDate = parseLocalDate(referenceDateStr) ?? new Date();
+  const daysElapsedInMonth = Math.max(1, refDate.getDate());
+  const dailyAverageMonth = monthTotal / daysElapsedInMonth;
+
+  const categoryBreakdown: CategorySummary[] = Array.from(categoryMap.entries())
+    .sort((a, b) => b[1].total - a[1].total)
+    .map(([category, val]) => ({
+      category,
+      total: val.total,
+      count: val.count,
+      percentage: monthTotal > 0 ? (val.total / monthTotal) * 100 : 0,
+    }));
+
+  const dailyTrend: DailyTrendPoint[] = Array.from(dailyMap.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, total]) => {
+      const dt = parseLocalDate(date);
+      return {
+        date,
+        label: dt ? dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : date,
+        total,
+      };
+    });
 
   const weeklyBreakdown: PeriodSummary[] = Array.from(weekMap.entries())
     .sort((a, b) => b[0].localeCompare(a[0]))
@@ -132,7 +186,12 @@ export function calculateExpenseOverview(
     weekTotal,
     monthTotal,
     allTimeTotal,
+    monthCount,
+    dailyAverageMonth,
+    largestExpense,
     weeklyBreakdown,
     monthlyBreakdown,
+    categoryBreakdown,
+    dailyTrend,
   };
 }

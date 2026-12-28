@@ -10,16 +10,16 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
-        'icon.svg',
+        'logo.png',
         'apple-touch-icon.png',
         'pwa-192x192.png',
         'pwa-512x512.png',
         'sql-wasm.wasm',
       ],
       manifest: {
-        name: "mano's tracker — Personal Academic Tracker",
-        short_name: "mano's tracker",
-        description: 'Offline-first personal academic management system for semesters, subjects, attendance, external marks, and faculty.',
+        name: 'Manch',
+        short_name: 'Manch',
+        description: 'Offline-first personal academic and expense tracker.',
         theme_color: '#7c3aed',
         background_color: '#fafafa',
         display: 'standalone',

@@ -45,7 +45,7 @@ export const SettingsPage: React.FC = () => {
     const payload = await academicService.exportBackup(settings);
     const dateTag = new Date().toISOString().slice(0, 10);
     downloadTextFile(
-      `manos-tracker-backup-${dateTag}.json`,
+      `manch-backup-${dateTag}.json`,
       JSON.stringify(payload, null, 2),
       'application/json'
     );
@@ -103,7 +103,7 @@ export const SettingsPage: React.FC = () => {
       })
     );
     downloadTextFile(
-      `manos-tracker-attendance-${new Date().toISOString().slice(0, 10)}.csv`,
+      `manch-attendance-${new Date().toISOString().slice(0, 10)}.csv`,
       csv,
       'text/csv'
     );
@@ -134,7 +134,7 @@ export const SettingsPage: React.FC = () => {
       })
     );
     downloadTextFile(
-      `manos-tracker-marks-${new Date().toISOString().slice(0, 10)}.csv`,
+      `manch-marks-${new Date().toISOString().slice(0, 10)}.csv`,
       csv,
       'text/csv'
     );
@@ -284,7 +284,7 @@ export const SettingsPage: React.FC = () => {
               className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-violet-700"
             >
               <Smartphone className="h-3.5 w-3.5" />
-              Install mano's tracker App
+              Install Manch App
             </button>
           ) : (
             <div className="mt-4 rounded-lg border border-zinc-100 bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-300">

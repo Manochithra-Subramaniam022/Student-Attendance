@@ -128,7 +128,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const result = await installPrompt.userChoice;
     if (result.outcome === 'accepted') {
       setInstallPrompt(null);
-      showToast("mano's tracker installed on your device.", 'success');
+      showToast('Manch installed on your device.', 'success');
     }
   }, [installPrompt, showToast]);
 

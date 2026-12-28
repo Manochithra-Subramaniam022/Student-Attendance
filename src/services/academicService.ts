@@ -9,6 +9,7 @@ import type {
   AttendanceRecord,
   AttendanceStatus,
   BackupPayload,
+  ExpenseRecord,
   Faculty,
   MarkRecord,
   Semester,
@@ -482,6 +483,67 @@ export const academicService = {
     await executeSql('DELETE FROM marks WHERE id = ?', [id]);
   },
 
+  // ---------------- EXPENSES ----------------
+  async listExpenses(): Promise<ExpenseRecord[]> {
+    return queryAll<ExpenseRecord & Record<string, unknown>>(
+      'SELECT * FROM expenses ORDER BY date DESC, createdAt DESC'
+    );
+  },
+
+  async createExpense(input: Omit<ExpenseRecord, 'id' | 'createdAt'>): Promise<number> {
+    const { lastInsertRowId } = await executeSql(
+      `INSERT INTO expenses (title, amount, category, date, note, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        input.title.trim(),
+        input.amount,
+        input.category.trim() || 'Other',
+        input.date,
+        input.note.trim(),
+        new Date().toISOString(),
+      ]
+    );
+    return lastInsertRowId;
+  },
+
+  async updateExpense(
+    id: number,
+    updates: Partial<Omit<ExpenseRecord, 'id' | 'createdAt'>>
+  ): Promise<void> {
+    const fields: string[] = [];
+    const values: (string | number)[] = [];
+
+    if (updates.title !== undefined) {
+      fields.push('title = ?');
+      values.push(updates.title.trim());
+    }
+    if (updates.amount !== undefined) {
+      fields.push('amount = ?');
+      values.push(updates.amount);
+    }
+    if (updates.category !== undefined) {
+      fields.push('category = ?');
+      values.push(updates.category.trim() || 'Other');
+    }
+    if (updates.date !== undefined) {
+      fields.push('date = ?');
+      values.push(updates.date);
+    }
+    if (updates.note !== undefined) {
+      fields.push('note = ?');
+      values.push(updates.note.trim());
+    }
+
+    if (fields.length > 0) {
+      values.push(id);
+      await executeSql(`UPDATE expenses SET ${fields.join(', ')} WHERE id = ?`, values);
+    }
+  },
+
+  async deleteExpense(id: number): Promise<void> {
+    await executeSql('DELETE FROM expenses WHERE id = ?', [id]);
+  },
+
   // ---------------- CSV & BACKUP & RESTORE ----------------
   async getAllForCsv(): Promise<{
     semesters: Semester[];
@@ -504,12 +566,13 @@ export const academicService = {
   },
 
   async exportBackup(settings?: AppSettings): Promise<BackupPayload> {
-    const [semRows, subjects, faculty, attendance, marks] = await Promise.all([
+    const [semRows, subjects, faculty, attendance, marks, expenses] = await Promise.all([
       queryAll<RawSemesterRow>('SELECT * FROM semesters'),
       queryAll<Subject & Record<string, unknown>>('SELECT * FROM subjects'),
       queryAll<Faculty & Record<string, unknown>>('SELECT * FROM faculty'),
       queryAll<AttendanceRecord & Record<string, unknown>>('SELECT * FROM attendance'),
       queryAll<MarkRecord & Record<string, unknown>>('SELECT * FROM marks'),
+      queryAll<ExpenseRecord & Record<string, unknown>>('SELECT * FROM expenses'),
     ]);
 
     return {
@@ -522,12 +585,14 @@ export const academicService = {
         faculty,
         attendance,
         marks,
+        expenses,
       },
     };
   },
 
   async importBackup(payload: BackupPayload): Promise<void> {
     await runSqliteTransaction((db) => {
+      db.run('DELETE FROM expenses;');
       db.run('DELETE FROM marks;');
       db.run('DELETE FROM attendance;');
       db.run('DELETE FROM subjects;');
@@ -616,11 +681,28 @@ export const academicService = {
           ]
         );
       }
+
+      for (const exp of payload.data.expenses ?? []) {
+        db.run(
+          `INSERT INTO expenses (id, title, amount, category, date, note, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            exp.id ?? null,
+            exp.title,
+            exp.amount,
+            exp.category ?? 'Other',
+            exp.date,
+            exp.note ?? '',
+            exp.createdAt ?? new Date().toISOString(),
+          ]
+        );
+      }
     });
   },
 
   async clearAllData(): Promise<void> {
     await runSqliteTransaction((db) => {
+      db.run('DELETE FROM expenses;');
       db.run('DELETE FROM marks;');
       db.run('DELETE FROM attendance;');
       db.run('DELETE FROM subjects;');

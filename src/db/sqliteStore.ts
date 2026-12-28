@@ -113,10 +113,21 @@ const SCHEMA_SQL = `
     FOREIGN KEY (subjectId) REFERENCES subjects(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    amount REAL NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Other',
+    date TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_subjects_semester ON subjects(semesterId);
   CREATE INDEX IF NOT EXISTS idx_faculty_semester ON faculty(semesterId);
   CREATE INDEX IF NOT EXISTS idx_attendance_subject ON attendance(subjectId);
   CREATE INDEX IF NOT EXISTS idx_marks_subject ON marks(subjectId);
+  CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
 `;
 
 export async function getSqliteDb(): Promise<Database> {

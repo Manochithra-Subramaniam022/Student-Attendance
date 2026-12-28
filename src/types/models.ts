@@ -6,6 +6,7 @@ export type NavTab =
   | 'dashboard'
   | 'attendance'
   | 'subjects'
+  | 'expenses'
   | 'marks'
   | 'faculty'
   | 'semesters'
@@ -64,6 +65,16 @@ export interface MarkRecord {
   createdAt: string;
 }
 
+export interface ExpenseRecord {
+  id?: number;
+  title: string;
+  amount: number;
+  category: string;
+  date: string; // YYYY-MM-DD
+  note: string;
+  createdAt: string;
+}
+
 export interface AppSettings {
   attendanceTarget: number;
   theme: ThemeMode;
@@ -79,5 +90,6 @@ export interface BackupPayload {
     faculty: Faculty[];
     attendance: AttendanceRecord[];
     marks: MarkRecord[];
+    expenses?: ExpenseRecord[];
   };
 }

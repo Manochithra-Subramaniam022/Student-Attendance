@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   CalendarCheck,
   BookOpen,
+  Wallet,
   Award,
   Users,
   Layers,
@@ -26,13 +27,14 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
   { id: 'subjects', label: 'Subjects', icon: BookOpen },
+  { id: 'expenses', label: 'Expense', icon: Wallet },
   { id: 'marks', label: 'External Marks', icon: Award },
   { id: 'faculty', label: 'Faculty', icon: Users },
   { id: 'semesters', label: 'Semesters', icon: Layers },
   { id: 'settings', label: 'Settings & Backup', icon: Settings },
 ];
 
-const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'attendance', 'subjects'];
+const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'attendance', 'subjects', 'expenses'];
 
 export const AppShell: React.FC<AppShellProps> = ({
   semesters,

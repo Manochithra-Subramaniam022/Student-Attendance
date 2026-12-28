@@ -2,7 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { subscribeSqliteChanges } from '../db/sqliteStore';
 import { academicService } from '../services/academicService';
-import type { AttendanceRecord, Faculty, MarkRecord, Semester, Subject } from '../types/models';
+import type {
+  AttendanceRecord,
+  ExpenseRecord,
+  Faculty,
+  MarkRecord,
+  Semester,
+  Subject,
+} from '../types/models';
 import {
   calculateAttendancePercentage,
   computeSubjectAttendance,
@@ -25,6 +32,7 @@ export function useAcademicData() {
   const [facultyList, setFacultyList] = useState<Faculty[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [marksRecords, setMarksRecords] = useState<MarkRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -34,8 +42,12 @@ export function useAcademicData() {
   }, []);
 
   const loadSemesters = useCallback(async () => {
-    const list = await academicService.listSemesters();
+    const [list, expList] = await Promise.all([
+      academicService.listSemesters(),
+      academicService.listExpenses(),
+    ]);
     setSemesters(list);
+    setExpenses(expList);
   }, []);
 
   useEffect(() => {
@@ -164,6 +176,7 @@ export function useAcademicData() {
     facultyList,
     attendanceRecords,
     marksRecords,
+    expenses,
     subjectsWithStats,
     dashboardSummary,
   };

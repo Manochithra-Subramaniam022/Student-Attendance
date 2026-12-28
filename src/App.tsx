@@ -10,6 +10,7 @@ import { MarksPage } from './pages/MarksPage';
 import { FacultyPage } from './pages/FacultyPage';
 import { SemestersPage } from './pages/SemestersPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ExpensesPage } from './pages/ExpensesPage';
 
 const AppContent: React.FC = () => {
   const { activeTab } = useApp();
@@ -20,6 +21,7 @@ const AppContent: React.FC = () => {
     facultyList,
     attendanceRecords,
     marksRecords,
+    expenses,
     subjectsWithStats,
     dashboardSummary,
   } = useAcademicData();
@@ -48,6 +50,7 @@ const AppContent: React.FC = () => {
           facultyList={facultyList}
         />
       )}
+      {activeTab === 'expenses' && <ExpensesPage expenses={expenses} />}
       {activeTab === 'marks' && (
         <MarksPage
           activeSemester={activeSemester}
